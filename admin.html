@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Administrador - Barbería</title>
+<title>Administrador - Barbería JM</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Barbería JM">
 
 <style>
 body{
@@ -229,11 +234,30 @@ button:hover{
     overflow:auto;
     margin-top:10px;
 }
+
+/* V3: editor de bloques, fondo y notificaciones */
+.configDiaAcciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;}
+#cfgToggleDia{font-weight:bold;min-width:220px;}
+.listaBloquesConfig{display:grid;gap:10px;margin:12px 0;}
+.bloqueConfig{background:#292929;border:1px solid #444;border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;}
+.bloqueConfig label{display:block;font-size:13px;color:#ddd;}
+.bloqueConfig input[type=time]{width:100%;margin:5px 0 0;}
+.bloqueConfig .finMedianoche{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:13px;}
+.bloqueConfig .finMedianoche input{width:auto;}
+.bloqueConfig .quitarBloque{background:#8b2020;}
+.configAyuda{font-size:13px;color:#ccc;line-height:1.5;}
+.panelPersonalizacion input[type=color]{width:70px;height:48px;padding:3px;vertical-align:middle;}
+.panelPersonalizacion input[type=file]{padding:8px;background:#292929;}
+.panelPersonalizacion button,.panelNotificaciones button{margin-top:8px;}
+@media(max-width:560px){.bloqueConfig{grid-template-columns:1fr 1fr}.bloqueConfig .quitarBloque{grid-column:1/-1}}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = "https://qfkjpomyuksztpvzxpyb.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_dBEIQpKEg-NjxfTwSiZqPA_79H-cm0c";
+// Pega aquí únicamente la CLAVE PÚBLICA VAPID generada para Web Push.
+const PUSH_VAPID_PUBLIC_KEY = "BIIRRTOTzU8Z8lXkykKojEjCtJVaea0W0v0EUoSxl4Mq_FjvROlH6SP4bfD0flt45q9kcZxQ-V-uKHqhULc1Ijs";
 
 const supabaseClient = window.supabase.createClient(
     SUPABASE_URL,
@@ -293,27 +317,46 @@ const supabaseClient = window.supabase.createClient(
 
 <div class="panel" id="panelConfiguracionAgenda">
   <h2>⚙️ Configurar jornada semanal</h2>
-  <p class="aviso">Estos horarios solo los puede modificar el administrador autorizado.</p>
-  <label>Día de la semana</label>
+  <p class="aviso">Cada día se configura por separado. Puedes habilitarlo, deshabilitarlo y crear todos los bloques de atención y descansos que necesites.</p>
+  <label for="cfgDia">Día que vas a configurar</label>
   <select id="cfgDia">
     <option>DOMINGO</option><option>LUNES</option><option>MARTES</option>
     <option>MIÉRCOLES</option><option>JUEVES</option><option>VIERNES</option><option>SÁBADO</option>
   </select>
-  <label><input type="checkbox" id="cfgActivo" checked style="width:auto;"> Día habilitado</label>
-  <label>Hora de inicio</label><input type="time" id="cfgInicio" value="09:00">
-  <label>Inicio del almuerzo (opcional)</label><input type="time" id="cfgAlmuerzoInicio">
-  <label>Fin del almuerzo (opcional)</label><input type="time" id="cfgAlmuerzoFin">
-  <label>Hora de cierre</label><input type="time" id="cfgCierre" value="19:30">
-  <label><input type="checkbox" id="cfgMedianoche" style="width:auto;"> Cerrar a las 12:00 a. m. (medianoche)</label>
-  <label>Intervalo entre citas</label>
+  <div class="configDiaAcciones">
+    <button type="button" id="cfgToggleDia" onclick="toggleDiaConfig()">⛔ DESHABILITAR ESTE DÍA</button>
+  </div>
+  <h3>Bloques de atención</h3>
+  <p class="configAyuda">Cada bloque tiene hora de inicio y fin. Los espacios entre bloques quedan como descansos. Para cerrar exactamente a medianoche, marca “Termina a las 12:00 a. m.” en el bloque correspondiente.</p>
+  <div id="cfgBloques" class="listaBloquesConfig"></div>
+  <button type="button" onclick="agregarBloqueConfig()">➕ AGREGAR BLOQUE</button>
+  <hr style="border-color:#444;margin:18px 0;">
+  <label for="cfgIntervalo">Intervalo entre citas</label>
   <select id="cfgIntervalo"><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30" selected>30 minutos</option></select>
-  <label>Duración de cada servicio</label>
+  <label for="cfgDuracion">Duración de cada servicio</label>
   <select id="cfgDuracion"><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30" selected>30 minutos</option></select>
   <button type="button" onclick="guardarConfiguracionAgenda()">💾 GUARDAR HORARIOS DE ESTA SEMANA</button>
   <p id="cfgEstado" class="aviso"></p>
 </div>
 
+<div class="panel panelPersonalizacion" id="panelPersonalizacionAgenda">
+  <h2>🎨 Personalizar fondo de la agenda</h2>
+  <p class="aviso">El fondo que guardes se verá en la agenda de tus clientes. Puedes usar una imagen o un GIF animado.</p>
+  <label for="cfgFondoArchivo">Seleccionar imagen o GIF</label>
+  <input type="file" id="cfgFondoArchivo" accept="image/jpeg,image/png,image/webp,image/gif">
+  <label for="cfgFondoColor">Color de fondo</label>
+  <input type="color" id="cfgFondoColor" value="#111111">
+  <button type="button" onclick="subirFondoAgenda()">⬆️ SUBIR IMAGEN / GIF</button>
+  <button type="button" onclick="guardarColorFondoAgenda()">💾 GUARDAR COLOR DE FONDO</button>
+  <p id="fondoEstado" class="aviso"></p>
+</div>
 
+<div class="panel panelNotificaciones" id="panelNotificacionesAdmin">
+  <h2>🔔 Notificaciones en mi teléfono</h2>
+  <p class="aviso">Activa las notificaciones push para recibir un aviso cuando entre una nueva cita, incluso si cierras el navegador (después de completar la configuración del servicio push).</p>
+  <button type="button" onclick="activarNotificacionesAdmin()">📲 ACTIVAR NOTIFICACIONES EN ESTE TELÉFONO</button>
+  <p id="pushEstado" class="aviso"></p>
+</div>
 
     <div class="panel">
 
@@ -1020,16 +1063,11 @@ function actualizarEstadoAgenda(){
 async function obtenerCitas(){
 
     const { data, error } =
-        await supabaseClient.rpc("obtener_citas_admin");
+        await supabaseClient.rpc("obtener_citas_admin_v3");
 
     if(error){
-
-        console.error(
-            "Error obteniendo citas del administrador:",
-            error
-        );
-
-        return {};
+        console.error("Error obteniendo citas del administrador:",error);
+        throw error;
     }
 
     const citas = {};
@@ -1055,7 +1093,9 @@ async function obtenerCitas(){
 
             tipo: cita.tipo,
 
-            estado: cita.estado
+            estado: cita.estado,
+
+            duracion_minutos: Number(cita.duracion_minutos || 30)
 
         });
 
@@ -1255,7 +1295,12 @@ async function mostrarHorarios(){
         return;
     }
 
-    const resultadoCitas = await supabaseClient.rpc("obtener_citas_admin");
+    const resultadoCitas = await supabaseClient.rpc("obtener_citas_admin_v3");
+    if(resultadoCitas.error){
+        console.error("No se pudieron consultar las citas:",resultadoCitas.error);
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h3>⚠️ No se pudo comprobar la agenda</h3><p>Revisa la conexión y vuelve a intentar. No se mostrarán espacios como disponibles sin verificar las citas.</p></div>`;
+        return;
+    }
 
 const citas = {};
 
@@ -1273,7 +1318,8 @@ const citas = {};
     nombre: cita.nombre_cliente,
     whatsapp: cita.whatsapp_cliente,
     tipo: cita.tipo,
-    estado: cita.estado
+    estado: cita.estado,
+    duracion_minutos: Number(cita.duracion_minutos || 30)
 });
 });
 
@@ -1361,16 +1407,11 @@ const citas = {};
 
         // Una cita fija puede venir de la configuración antigua
         // o de la tabla central citas_fijas de Supabase.
-        const fijaSupabase = obtenerFijaSupabase(
-            dia.nombre,
-            item.hora
-        );
-
+        const duracionSlot=Number(configuracionAdminSemana?.duracion_minutos || 30);
+        const fijaExacta=obtenerFijaSupabase(dia.nombre,item.hora);
+        const fijaSupabase=fijaExacta || obtenerFijaQueSeCruza(dia.nombre,item.hora,duracionSlot);
         const fijaBase = false;
-
-        const fija = Boolean(
-            fijaBase || fijaSupabase
-        );
+        const fija = Boolean(fijaBase || fijaSupabase);
 
 
         const cancelada =
@@ -1380,11 +1421,7 @@ const citas = {};
             );
 
 
-        const cita =
-            citasDelDia.find(
-                c =>
-                c.hora === item.hora
-            );
+        const cita = obtenerCitaQueSeCruza(citasDelDia,item.hora,duracionSlot);
 
 
         /* FIJA ACTIVA */
@@ -1421,7 +1458,7 @@ const citas = {};
                 <button
                     onclick="
                     cancelarCitaFija(
-                        '${item.hora}'
+                        '${fijaSupabase ? String(fijaSupabase.hora).substring(0,5) : item.hora}'
                     )
                     "
                 >
@@ -1732,216 +1769,27 @@ function guardarDesdeModal(){
 
 
 async function guardarCita(fecha, hora, nombre, whatsapp, especial){
-
     try {
-
-        // Comprobar nuevamente que el horario siga disponible
-        const { data: ocupadas, error: errorDisponibilidad } =
-            await supabaseClient.rpc("obtener_disponibilidad");
-
-        if(errorDisponibilidad){
-
-            console.error(
-                "Error comprobando disponibilidad:",
-                errorDisponibilidad
-            );
-
-            alert(
-                "No se pudo comprobar la disponibilidad. Intenta nuevamente."
-            );
-
-            return;
-        }
-
-        const horaLimpia = String(hora).substring(0, 5);
-
-        const yaOcupada = (ocupadas || []).some(cita =>
-            cita.fecha === fecha &&
-            String(cita.hora).substring(0, 5) === horaLimpia
-        );
-
-        if(yaOcupada){
-
-            alert("Esta hora ya está ocupada.");
-
-            mostrarHorarios();
-
-            return;
-        }
-
-
-        // Buscar si el cliente ya existe
-        let clienteId = null;
-
-        const { data: clienteExistente, error: errorCliente } =
-            await supabaseClient
-                .from("clientes")
-                .select("id")
-                .eq("whatsapp", whatsapp)
-                .maybeSingle();
-
-        if(errorCliente){
-
-            console.error(
-                "Error buscando cliente:",
-                errorCliente
-            );
-
-            alert("No se pudo consultar el cliente.");
-
-            return;
-        }
-
-
-        // Si existe, usamos su ID
-        if(clienteExistente){
-
-            clienteId = clienteExistente.id;
-
-        }else{
-
-            // Si no existe, lo creamos
-            const { data: nuevoCliente, error: errorNuevoCliente } =
-                await supabaseClient
-                    .from("clientes")
-                    .insert([{
-                        nombre: nombre,
-                        whatsapp: whatsapp
-                    }])
-                    .select("id")
-                    .single();
-
-            if(errorNuevoCliente){
-
-                console.error(
-                    "Error creando cliente:",
-                    errorNuevoCliente
-                );
-
-                alert("No se pudo guardar el cliente.");
-
-                return;
-            }
-
-            clienteId = nuevoCliente.id;
-        }
-
-
-        // Guardar la cita en Supabase
-        const { error: errorCita } =
-            await supabaseClient
-                .from("citas")
-                .insert([{
-                    fecha: fecha,
-                    hora: horaLimpia,
-                    cliente_id: clienteId,
-                    nombre_cliente: nombre,
-                    whatsapp_cliente: whatsapp,
-                    tipo: especial ? "especial" : "normal",
-                    estado: "ocupada",
-                    duracion_minutos: especial ? 15 : Number(configuracionAdminSemana?.duracion_minutos || 30)
-                }]);
-
-
-        if(errorCita){
-
-            console.error(
-                "Error guardando cita:",
-                errorCita
-            );
-
-            alert(
-                "No se pudo guardar la cita en Supabase."
-            );
-
-            return;
-        }
-
-
-        // Mantener también el funcionamiento actual del administrador
-        const citas = await obtenerCitas();
-
-        if(!citas[fecha]){
-            citas[fecha] = [];
-        }
-
-        citas[fecha].push({
-            hora: hora,
-            nombre: nombre,
-            whatsapp: whatsapp,
-            especial: especial
+        const { data, error } = await supabaseClient.rpc("reservar_cita_admin", {
+            p_fecha: fecha,
+            p_hora: String(hora).substring(0,5),
+            p_nombre: nombre,
+            p_whatsapp: whatsapp,
+            p_especial: Boolean(especial)
         });
-
-        guardarCitas(citas);
-
-
+        if(error){
+            console.error("Error guardando cita desde el administrador:", error);
+            alert("No se pudo guardar la cita: " + (error.message || "revisa el horario y la disponibilidad."));
+            await mostrarHorarios();
+            return;
+        }
         alert("✅ CITA GUARDADA CORRECTAMENTE");
-
-        mostrarHorarios();
-
-    }catch(error){
-
-        console.error(
-            "Error inesperado guardando cita:",
-            error
-        );
-
-        alert(
-            "Ocurrió un error al guardar la cita."
-        );
+        await mostrarHorarios();
+    } catch(error){
+        console.error("Error inesperado guardando cita:", error);
+        alert("Ocurrió un error al guardar la cita.");
     }
 }
-
-
-/* ==================================================
-   MODAL ESPECIAL
-================================================== */
-
-function abrirModalEspecial(){
-
-    const modal =
-        document.getElementById("modalEspecial");
-
-    modal.classList.remove("oculto");
-
-    modal.style.display = "flex";
-}
-
-
-function cerrarModalEspecial(){
-
-    const modal =
-        document.getElementById("modalEspecial");
-
-    modal.style.display = "none";
-
-    modal.classList.add("oculto");
-}
-
-
-/* ==================================================
-   VALIDAR JORNADA
-================================================== */
-
-function estaDentroJornada(dia,minutos){
-    const d=configuracionAdminSemana?.horarios?.[dia];
-    if(!d || !d.activo) return false;
-    const fin=minutos+15;
-    const inicio=minutosHora(d.inicio);
-    const cierre=minutosHora(d.cierre);
-    if(minutos<inicio || fin>cierre) return false;
-    if(d.almuerzo_inicio && d.almuerzo_fin){
-        const ai=minutosHora(d.almuerzo_inicio);
-        const af=minutosHora(d.almuerzo_fin);
-        if(minutos<af && fin>ai) return false;
-    }
-    return true;
-}
-
-
-/* ==================================================
-   CITA ESPECIAL
-================================================== */
 
 async function guardarCitaEspecial(){
     const hora=document.getElementById("horaEspecial").value;
@@ -1956,18 +1804,25 @@ async function guardarCitaEspecial(){
         return;
     }
     const dia=obtenerSemana().find(d=>d.fecha===fechaActual);
-    if(!dia || !estaDentroJornada(dia.nombre,convertirMinutos(hora))){
-        alert("Esa hora está fuera del horario configurado.");
+    const configDia=dia ? normalizarDiaAdmin(configuracionAdminSemana?.horarios?.[dia.nombre]) : null;
+    const minutoEspecial=convertirMinutos(hora);
+    const dentroBloque=!!configDia?.activo && configDia.bloques.some(b=>{
+        const ini=minutosHora(b.inicio), fin=minutosHora(b.fin);
+        return minutoEspecial>=ini && minutoEspecial+15<=fin && (minutoEspecial-ini)%15===0;
+    });
+    if(!dentroBloque){
+        alert("Esa hora está fuera de los bloques de atención configurados o el día está deshabilitado.");
         return;
     }
     const citas=await obtenerCitas();
     const citasDia=citas[fechaActual]||[];
-    if(citasDia.some(c=>c.hora===hora)){
-        alert("Esa hora ya está ocupada.");
+    const cruceCita=obtenerCitaQueSeCruza(citasDia,hora,15);
+    if(cruceCita){
+        alert("Esa hora se cruza con otra cita ocupada.");
         return;
     }
-    if(obtenerFijaSupabase(dia.nombre,hora) && !estaFijaCancelada(fechaActual,hora)){
-        alert("Esa hora pertenece a una cita fija.");
+    if(obtenerFijaQueSeCruza(dia.nombre,hora,15)){
+        alert("Esa hora se cruza con una cita fija.");
         return;
     }
     await guardarCita(fechaActual,hora,nombre,whatsapp,true);
@@ -2468,6 +2323,29 @@ async function cargarCitasFijas(){
     citasFijasSupabase = data || [];
 }
 
+function hayCruceDeMinutos(inicioA, duracionA, inicioB, duracionB){
+    return inicioA < inicioB + duracionB && inicioA + duracionA > inicioB;
+}
+function obtenerFijaQueSeCruza(dia, hora, duracion=30){
+    const inicio=minutosHora(hora);
+    return (citasFijasSupabase || []).find(fija=>{
+        if(fija.dia_semana!==dia || fija.activa!==true) return false;
+        const horaFija=String(fija.hora).substring(0,5);
+        if(estaFijaCancelada(fechaActual,horaFija)) return false;
+        const inicioFija=minutosHora(horaFija);
+        const duracionFija=Number(configuracionAdminSemana?.duracion_minutos || 30);
+        return hayCruceDeMinutos(inicio,duracion,inicioFija,duracionFija);
+    }) || null;
+}
+function obtenerCitaQueSeCruza(citas, hora, duracion=30){
+    const inicio=minutosHora(hora);
+    return (citas || []).find(c=>{
+        const inicioCita=minutosHora(String(c.hora).substring(0,5));
+        const duracionCita=Number(c.duracion_minutos || 30);
+        return hayCruceDeMinutos(inicio,duracion,inicioCita,duracionCita);
+    }) || null;
+}
+
 function obtenerFijaSupabase(dia, hora){
 
     return citasFijasSupabase.find(fija =>
@@ -2966,107 +2844,282 @@ document.addEventListener(
 
 
 /* ============================================================
-   ADMINISTRADOR: CONFIGURACION Y CONTROL DE ACCESO
+   V3: CONFIGURACION SEMANAL POR BLOQUES
 ============================================================ */
+const DIAS_AGENDA = ["DOMINGO","LUNES","MARTES","MIÉRCOLES","JUEVES","VIERNES","SÁBADO"];
 let configuracionAdminSemana = null;
-let cargandoConfigAdmin = false;
 let semanaConfigAdminCargada = null;
+let promesaConfigAdmin = null;
+let fondoAgendaURLActual = null;
+let fondoAdminCargado = false;
+
 function fechaHoyBogota(){
     const p=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Bogota",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const v={}; p.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});
     return `${v.year}-${v.month}-${v.day}`;
 }
-async function cargarConfiguracionSemanaAdmin(){
-    if(cargandoConfigAdmin || !fechaActual) return;
+function domingoDeFecha(fechaISO){
+    const p=fechaISO.split("-").map(Number);
+    const d=new Date(p[0],p[1]-1,p[2]);
+    d.setDate(d.getDate()-d.getDay());
+    return formatoFecha(d);
+}
+function minutosHora(h){
+    if(h==="24:00") return 1440;
+    const a=String(h||"00:00").split(":").map(Number);
+    return a[0]*60+a[1];
+}
+function horaDesdeMinutos(m){
+    if(m>=1440) return "24:00";
+    return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+}
+function normalizarDiaAdmin(d){
+    if(!d) return {activo:false,bloques:[]};
+    if(Array.isArray(d.bloques)) return {activo:!!d.activo,bloques:d.bloques.map(b=>({inicio:b.inicio||"09:00",fin:b.fin||"19:00"}))};
+    const bloques=[];
+    if(d.activo){
+        if(d.almuerzo_inicio && d.almuerzo_fin){
+            bloques.push({inicio:d.inicio||"09:00",fin:d.almuerzo_inicio});
+            bloques.push({inicio:d.almuerzo_fin,fin:d.cierre||"19:00"});
+        }else if(d.inicio && d.cierre){
+            bloques.push({inicio:d.inicio,fin:d.cierre});
+        }
+    }
+    return {activo:!!d.activo,bloques};
+}
+function normalizarConfigAdmin(data){
+    data.horarios = data.horarios || {};
+    DIAS_AGENDA.forEach(dia=>{data.horarios[dia]=normalizarDiaAdmin(data.horarios[dia]);});
+    data.intervalo_minutos=Number(data.intervalo_minutos||30);
+    data.duracion_minutos=Number(data.duracion_minutos||30);
+    return data;
+}
+async function cargarConfiguracionSemanaAdmin(forzar=false){
+    if(!fechaActual) return null;
     const semana=domingoDeFecha(fechaActual);
-    if(configuracionAdminSemana && semanaConfigAdminCargada===semana) return;
-    cargandoConfigAdmin=true;
-    try{
+    if(!forzar && configuracionAdminSemana && semanaConfigAdminCargada===semana) return configuracionAdminSemana;
+    if(promesaConfigAdmin) return await promesaConfigAdmin;
+    promesaConfigAdmin=(async()=>{
         const {data,error}=await supabaseClient.rpc("obtener_configuracion_semana",{p_semana_inicio:semana});
         if(error) throw error;
-        configuracionAdminSemana=data;
+        configuracionAdminSemana=normalizarConfigAdmin(data);
         semanaConfigAdminCargada=semana;
         const i=document.getElementById("cfgIntervalo");
         const d=document.getElementById("cfgDuracion");
-        if(i) i.value=String(data.intervalo_minutos);
-        if(d) d.value=String(data.duracion_minutos);
+        if(i) i.value=String(configuracionAdminSemana.intervalo_minutos);
+        if(d) d.value=String(configuracionAdminSemana.duracion_minutos);
         cargarDiaConfigEnFormulario();
-    }catch(e){
+        if(!fondoAdminCargado) await cargarFondoActualAdmin();
+        return configuracionAdminSemana;
+    })();
+    try{return await promesaConfigAdmin;}
+    catch(e){
         console.error("Error cargando configuración semanal:",e);
         const estado=document.getElementById("cfgEstado");
-        if(estado) estado.textContent="No se pudo cargar la configuración. Revisa la conexión.";
-    }finally{
-        cargandoConfigAdmin=false;
-    }
+        if(estado) estado.textContent="❌ No se pudo cargar la configuración. Revisa la conexión.";
+        throw e;
+    }finally{promesaConfigAdmin=null;}
 }
 function guardarCamposDiaConfig(){
     if(!configuracionAdminSemana) return;
     const dia=document.getElementById("cfgDia").value;
-    const activo=document.getElementById("cfgActivo").checked;
-    const cierreMedianoche=document.getElementById("cfgMedianoche").checked;
-    configuracionAdminSemana.horarios[dia]={
-        activo,
-        inicio:document.getElementById("cfgInicio").value || "09:00",
-        almuerzo_inicio:document.getElementById("cfgAlmuerzoInicio").value || null,
-        almuerzo_fin:document.getElementById("cfgAlmuerzoFin").value || null,
-        cierre:cierreMedianoche ? "24:00" : (document.getElementById("cfgCierre").value || "19:30")
-    };
+    const anterior=normalizarDiaAdmin(configuracionAdminSemana.horarios[dia]);
+    const bloques=[];
+    document.querySelectorAll("#cfgBloques .bloqueConfig").forEach(fila=>{
+        const inicio=fila.querySelector("[data-inicio]")?.value||"09:00";
+        const medianoche=!!fila.querySelector("[data-medianoche]")?.checked;
+        const fin=medianoche ? "24:00" : (fila.querySelector("[data-fin]")?.value||"19:00");
+        bloques.push({inicio,fin});
+    });
+    configuracionAdminSemana.horarios[dia]={activo:anterior.activo,bloques};
 }
-function cargarDiaConfigEnFormulario(){
+function renderizarBloquesConfig(){
     if(!configuracionAdminSemana) return;
     const dia=document.getElementById("cfgDia").value;
-    const d=configuracionAdminSemana.horarios[dia] || {};
-    document.getElementById("cfgActivo").checked=!!d.activo;
-    document.getElementById("cfgInicio").value=d.inicio && d.inicio!=="24:00" ? d.inicio : "09:00";
-    document.getElementById("cfgAlmuerzoInicio").value=d.almuerzo_inicio || "";
-    document.getElementById("cfgAlmuerzoFin").value=d.almuerzo_fin || "";
-    document.getElementById("cfgMedianoche").checked=d.cierre==="24:00";
-    document.getElementById("cfgCierre").value=d.cierre==="24:00" ? "23:59" : (d.cierre || "19:30");
-    document.getElementById("cfgCierre").disabled=d.cierre==="24:00";
+    const d=normalizarDiaAdmin(configuracionAdminSemana.horarios[dia]);
+    const cont=document.getElementById("cfgBloques");
+    cont.innerHTML="";
+    if(!d.bloques.length){
+        const p=document.createElement("p");
+        p.className="configAyuda";p.textContent="Este día no tiene bloques. Habilítalo y agrega el primer bloque de atención.";cont.appendChild(p);
+    }
+    d.bloques.forEach((bloque,index)=>{
+        const fila=document.createElement("div");fila.className="bloqueConfig";
+        const inicioLabel=document.createElement("label");inicioLabel.textContent="Inicio del bloque";
+        const inicio=document.createElement("input");inicio.type="time";inicio.value=bloque.inicio||"09:00";inicio.required=true;inicio.setAttribute("data-inicio","");inicioLabel.appendChild(inicio);
+        const finLabel=document.createElement("label");finLabel.textContent="Fin del bloque";
+        const fin=document.createElement("input");fin.type="time";fin.value=bloque.fin==="24:00"?"23:59":(bloque.fin||"19:00");fin.required=true;fin.setAttribute("data-fin","");fin.disabled=bloque.fin==="24:00";finLabel.appendChild(fin);
+        const quitar=document.createElement("button");quitar.type="button";quitar.className="quitarBloque";quitar.textContent="🗑 Quitar";quitar.onclick=()=>{guardarCamposDiaConfig();configuracionAdminSemana.horarios[dia].bloques.splice(index,1);renderizarBloquesConfig();};
+        const filaMedianoche=document.createElement("label");filaMedianoche.className="finMedianoche";
+        const check=document.createElement("input");check.type="checkbox";check.checked=bloque.fin==="24:00";check.setAttribute("data-medianoche","");check.onchange=()=>{fin.disabled=check.checked;guardarCamposDiaConfig();};
+        filaMedianoche.appendChild(check);filaMedianoche.append(" Termina a las 12:00 a. m. (medianoche)");
+        fila.append(inicioLabel,finLabel,quitar,filaMedianoche);cont.appendChild(fila);
+    });
+    const toggle=document.getElementById("cfgToggleDia");
+    if(toggle) toggle.textContent=d.activo?"⛔ DESHABILITAR ESTE DÍA":"🟢 HABILITAR ESTE DÍA";
+}
+function cargarDiaConfigEnFormulario(){renderizarBloquesConfig();}
+function toggleDiaConfig(){
+    if(!configuracionAdminSemana) return;
+    guardarCamposDiaConfig();
+    const dia=document.getElementById("cfgDia").value;
+    const d=normalizarDiaAdmin(configuracionAdminSemana.horarios[dia]);
+    d.activo=!d.activo;
+    if(d.activo && d.bloques.length===0) d.bloques=[{inicio:"09:00",fin:"19:00"}];
+    configuracionAdminSemana.horarios[dia]=d;
+    renderizarBloquesConfig();
+}
+function agregarBloqueConfig(){
+    if(!configuracionAdminSemana) return;
+    guardarCamposDiaConfig();
+    const dia=document.getElementById("cfgDia").value;
+    const d=normalizarDiaAdmin(configuracionAdminSemana.horarios[dia]);
+    if(d.bloques.length>=12){alert("Máximo 12 bloques por día.");return;}
+    const ultimo=d.bloques[d.bloques.length-1];
+    let inicio=ultimo?ultimo.fin:"09:00";
+    if(inicio==="24:00"){alert("El último bloque ya termina a medianoche. No puedes añadir otro después.");return;}
+    let fin=minutosHora(inicio)+60;
+    if(fin>1440) fin=1440;
+    d.bloques.push({inicio,fin:horaDesdeMinutos(fin)});
+    d.activo=true;
+    configuracionAdminSemana.horarios[dia]=d;
+    renderizarBloquesConfig();
+}
+function obtenerSlotsConfigurados(nombreDia){
+    if(!configuracionAdminSemana?.horarios) return [];
+    const d=normalizarDiaAdmin(configuracionAdminSemana.horarios[nombreDia]);
+    if(!d.activo) return [];
+    const interval=Number(configuracionAdminSemana.intervalo_minutos||30);
+    const duration=Number(configuracionAdminSemana.duracion_minutos||30);
+    const slots=[];
+    d.bloques.forEach(b=>{
+        const inicio=minutosHora(b.inicio), fin=minutosHora(b.fin);
+        for(let m=inicio;m+duration<=fin;m+=interval){
+            slots.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
+        }
+    });
+    return [...new Set(slots)].sort((a,b)=>minutosHora(a)-minutosHora(b));
 }
 async function guardarConfiguracionAgenda(){
-    if(!configuracionAdminSemana) await cargarConfiguracionSemanaAdmin();
-    if(!configuracionAdminSemana) return alert("No se pudo cargar la semana.");
-    guardarCamposDiaConfig();
-    const estado=document.getElementById("cfgEstado");
-    estado.textContent="Guardando...";
-    const semana=domingoDeFecha(fechaActual);
-    const {data,error}=await supabaseClient.rpc("guardar_configuracion_semana",{
-        p_semana_inicio:semana,
-        p_intervalo_minutos:Number(document.getElementById("cfgIntervalo").value),
-        p_duracion_minutos:Number(document.getElementById("cfgDuracion").value),
-        p_horarios:configuracionAdminSemana.horarios
-    });
-    if(error){
-        console.error("Error guardando jornada:",error);
-        estado.textContent="❌ No se guardó: "+(error.message||"Error de Supabase");
-        return;
+    try{
+        await cargarConfiguracionSemanaAdmin();
+        guardarCamposDiaConfig();
+        const estado=document.getElementById("cfgEstado");estado.textContent="Guardando configuración...";
+        const semana=domingoDeFecha(fechaActual);
+        const {data,error}=await supabaseClient.rpc("guardar_configuracion_semana",{
+            p_semana_inicio:semana,
+            p_intervalo_minutos:Number(document.getElementById("cfgIntervalo").value),
+            p_duracion_minutos:Number(document.getElementById("cfgDuracion").value),
+            p_horarios:configuracionAdminSemana.horarios
+        });
+        if(error) throw error;
+        configuracionAdminSemana=normalizarConfigAdmin(data);
+        semanaConfigAdminCargada=semana;
+        estado.textContent="✅ Horarios guardados y sincronizados con la agenda de clientes.";
+        await mostrarHorarios();
+    }catch(e){
+        console.error("Error guardando jornada:",e);
+        const estado=document.getElementById("cfgEstado");if(estado) estado.textContent="❌ No se guardó: "+(e.message||"Error de Supabase");
     }
-    configuracionAdminSemana=data;
-    semanaConfigAdminCargada=semana;
-    estado.textContent="✅ Horarios guardados y sincronizados.";
-    await mostrarHorarios();
 }
-document.addEventListener("DOMContentLoaded",function(){
+
+/* PERSONALIZACION COMPARTIDA: IMAGEN, GIF Y COLOR */
+async function guardarColorFondoAgenda(){
+    if(!fondoAdminCargado) await cargarFondoActualAdmin();
+    const color=document.getElementById("cfgFondoColor").value;
+    const {error}=await supabaseClient.rpc("guardar_personalizacion_agenda",{p_fondo_url:fondoAgendaURLActual,p_fondo_color:color});
+    if(error){document.getElementById("fondoEstado").textContent="❌ "+error.message;return;}
+    document.getElementById("fondoEstado").textContent="✅ Color guardado para la agenda de clientes.";
+    await supabaseClient.channel("agenda-publica").send({type:"broadcast",event:"agenda_actualizada",payload:{tipo:"personalizacion_actualizada"}});
+}
+async function subirFondoAgenda(){
+    const archivo=document.getElementById("cfgFondoArchivo").files?.[0];
+    const estado=document.getElementById("fondoEstado");
+    if(!archivo){estado.textContent="Selecciona primero una imagen o un GIF.";return;}
+    const permitidos=["image/jpeg","image/png","image/webp","image/gif"];
+    if(!permitidos.includes(archivo.type)){estado.textContent="Formato no permitido. Usa JPG, PNG, WEBP o GIF.";return;}
+    if(archivo.size>10*1024*1024){estado.textContent="El archivo supera el límite de 10 MB.";return;}
+    estado.textContent="Subiendo fondo...";
+    const extension=archivo.type==="image/jpeg"?"jpg":archivo.type.split("/")[1];
+    const ruta=`fondos/fondo-agenda.${extension}`;
+    const {error:subidaError}=await supabaseClient.storage.from("agenda-assets").upload(ruta,archivo,{upsert:true,contentType:archivo.type,cacheControl:"3600"});
+    if(subidaError){estado.textContent="❌ No se pudo subir: "+subidaError.message;return;}
+    const {data}=supabaseClient.storage.from("agenda-assets").getPublicUrl(ruta);
+    fondoAgendaURLActual=data.publicUrl+"?v="+Date.now();
+    const color=document.getElementById("cfgFondoColor").value;
+    const {error}=await supabaseClient.rpc("guardar_personalizacion_agenda",{p_fondo_url:fondoAgendaURLActual,p_fondo_color:color});
+    if(error){estado.textContent="El archivo subió, pero no se guardó la configuración: "+error.message;return;}
+    estado.textContent="✅ Fondo publicado en la agenda de clientes.";
+    await supabaseClient.channel("agenda-publica").send({type:"broadcast",event:"agenda_actualizada",payload:{tipo:"personalizacion_actualizada"}});
+}
+async function cargarFondoActualAdmin(){
+    const {data,error}=await supabaseClient.from("agenda_personalizacion").select("fondo_url,fondo_color").eq("id",1).maybeSingle();
+    if(error){console.warn("No se pudo leer personalización:",error);fondoAdminCargado=true;return;}
+    fondoAdminCargado=true;
+    fondoAgendaURLActual=data?.fondo_url||null;
+    if(data?.fondo_color) document.getElementById("cfgFondoColor").value=data.fondo_color;
+}
+
+/* WEB PUSH: requiere clave pública VAPID y Edge Function desplegada */
+function base64UrlABytes(base64String){
+    const padding="=".repeat((4-base64String.length%4)%4);
+    const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+    const raw=atob(base64);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));
+}
+async function activarNotificacionesAdmin(){
+    const estado=document.getElementById("pushEstado");
+    try{
+        if(!PUSH_VAPID_PUBLIC_KEY || PUSH_VAPID_PUBLIC_KEY.startsWith("REEMPLAZAR")){
+            estado.textContent="Falta pegar la clave pública VAPID en admin.html y desplegar la función de Supabase.";return;
+        }
+        if(!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window)){
+            estado.textContent="Este navegador no admite Web Push aquí. Abre la agenda desde HTTPS en un navegador compatible.";return;
+        }
+        let permiso=Notification.permission;
+        if(permiso==="default") permiso=await Notification.requestPermission();
+        if(permiso!=="granted"){estado.textContent="No se concedió permiso para notificaciones.";return;}
+        estado.textContent="Registrando este teléfono...";
+        const registro=await navigator.serviceWorker.register("./sw.js",{scope:"./"});
+        await navigator.serviceWorker.ready;
+        let suscripcion=await registro.pushManager.getSubscription();
+        if(!suscripcion){
+            suscripcion=await registro.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64UrlABytes(PUSH_VAPID_PUBLIC_KEY)});
+        }
+        const datos=suscripcion.toJSON();
+        const {error}=await supabaseClient.rpc("guardar_suscripcion_push",{
+            p_endpoint:datos.endpoint,
+            p_p256dh:datos.keys?.p256dh,
+            p_auth:datos.keys?.auth,
+            p_user_agent:navigator.userAgent
+        });
+        if(error) throw error;
+        estado.textContent="✅ Este teléfono quedó registrado para recibir avisos de nuevas citas.";
+    }catch(e){
+        console.error("Error activando Web Push:",e);
+        estado.textContent="❌ No se pudo activar: "+(e.message||e);
+    }
+}
+
+/* Mantener la configuración del día en memoria mientras se editan los bloques. */
+document.addEventListener("DOMContentLoaded",()=>{
     const sel=document.getElementById("cfgDia");
-    if(sel) sel.addEventListener("change",function(){
-        cargarDiaConfigEnFormulario();
-    });
-    ["cfgActivo","cfgInicio","cfgAlmuerzoInicio","cfgAlmuerzoFin","cfgCierre","cfgMedianoche"].forEach(id=>{
-        const el=document.getElementById(id);
-        if(el) el.addEventListener("change",guardarCamposDiaConfig);
-    });
-    const mid=document.getElementById("cfgMedianoche");
-    if(mid) mid.addEventListener("change",function(){
-        document.getElementById("cfgCierre").disabled=this.checked;
-    });
+    if(sel) sel.addEventListener("change",()=>{cargarDiaConfigEnFormulario();});
+    const bloqueCont=document.getElementById("cfgBloques");
+    if(bloqueCont){
+        bloqueCont.addEventListener("input",guardarCamposDiaConfig);
+        bloqueCont.addEventListener("change",guardarCamposDiaConfig);
+    }
 });
 
 const mostrarHorariosSinConfig = mostrarHorarios;
 mostrarHorarios = async function(){
-    if(fechaActual) await cargarConfiguracionSemanaAdmin();
+    if(fechaActual){
+        try{await cargarConfiguracionSemanaAdmin();}
+        catch(e){return;}
+    }
     return await mostrarHorariosSinConfig();
 };
+
 </script>
 
 

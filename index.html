@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Agenda Barbería</title>
+<title>Agenda Barbería JM</title>
 
 <style>
 
@@ -195,6 +195,10 @@ button{
     cursor:pointer;
 }
 
+
+/* Fondo personalizable por el administrador */
+body{background-color:#111;background-repeat:no-repeat;background-position:center center;background-attachment:fixed;background-size:cover;}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -364,6 +368,7 @@ const canalAgenda = supabaseClient
 
             await cargarCitasFijasPublicas();
             await cargarCancelacionesFijas();
+            await cargarPersonalizacionAgenda();
             await mostrarHorarios();
             actualizarEstadoAgenda();
         }
@@ -513,12 +518,32 @@ async function cargarCitasFijasPublicas(){
 }
 
 function existeCitaFija(dia, hora){
-
     return citasFijasSupabase.some(fija =>
         fija.dia_semana === dia &&
         String(fija.hora).substring(0,5) === hora &&
         fija.activa === true
     );
+}
+function hayCruceAgenda(inicioA,duracionA,inicioB,duracionB){
+    return inicioA < inicioB + duracionB && inicioA + duracionA > inicioB;
+}
+function obtenerFijaQueSeCruza(dia,hora,duracion){
+    const inicio=minutosHora(hora);
+    const duracionFija=Number(configuracionSemanaActual?.duracion_minutos || 30);
+    return (citasFijasSupabase || []).some(fija=>{
+        if(fija.dia_semana!==dia || fija.activa!==true) return false;
+        const horaFija=String(fija.hora).substring(0,5);
+        if(estaFijaCancelada(fechaActual,horaFija)) return false;
+        return hayCruceAgenda(inicio,duracion,minutosHora(horaFija),duracionFija);
+    });
+}
+function obtenerCitaQueSeCruza(citas,hora,duracion){
+    const inicio=minutosHora(hora);
+    return (citas || []).find(c=>hayCruceAgenda(
+        inicio,duracion,
+        minutosHora(String(c.hora).substring(0,5)),
+        Number(c.duracion_minutos || 30)
+    )) || null;
 }
 
 
@@ -711,18 +736,12 @@ async function obtenerCitas(){
 
         const resultado =
             await supabaseClient.rpc(
-                "obtener_disponibilidad"
+                "obtener_disponibilidad_v3"
             );
 
         if(resultado.error){
-
-            console.error(
-                "Error obteniendo citas desde Supabase:",
-                resultado.error
-            );
-
-            return {};
-
+            console.error("Error obteniendo citas desde Supabase:",resultado.error);
+            throw resultado.error;
         }
 
         const citas =
@@ -745,9 +764,8 @@ async function obtenerCitas(){
                 }
 
                 citas[fecha].push({
-
-                    hora: hora
-
+                    hora: hora,
+                    duracion_minutos: Number(cita.duracion_minutos || 30)
                 });
 
             }
@@ -761,14 +779,8 @@ async function obtenerCitas(){
         return citas;
 
     }catch(error){
-
-        console.error(
-            "Error consultando Supabase:",
-            error
-        );
-
-        return {};
-
+        console.error("Error consultando Supabase:",error);
+        throw error;
     }
 
 }
@@ -967,8 +979,26 @@ async function mostrarHorarios(){
     }
 
 
-    const citas =
-       await obtenerCitas();
+    try{
+        await cargarConfiguracionSemanaDesdeSupabase(fechaConsulta);
+    }catch(error){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ Agenda temporalmente no disponible</h2><p>No se pudo consultar la configuración de horarios. Intenta nuevamente.</p></div>`;
+        return;
+    }
+    if(fechaConsulta !== fechaActual) return;
+    const configDiaVisible = configuracionSemanaActual?.horarios?.[dia.nombre];
+    if(!configDiaVisible || !configDiaVisible.activo){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>🔒 Día deshabilitado</h2><p>La barbería no recibe reservas para este día.</p></div>`;
+        return;
+    }
+
+    let citas;
+    try{
+        citas=await obtenerCitas();
+    }catch(error){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ No podemos verificar los espacios</h2><p>La agenda no mostrará horarios disponibles hasta recuperar la conexión. Intenta actualizar.</p></div>`;
+        return;
+    }
 
     // Una consulta lenta de la fecha previa no debe sobrescribir
     // el horario del día que el usuario acaba de seleccionar.
@@ -993,11 +1023,9 @@ async function mostrarHorarios(){
 
             const fijaBase = false;
 
-            const fijaSupabase =
-                existeCitaFija(dia.nombre, hora);
-
-            const fija =
-                Boolean(fijaBase || fijaSupabase);
+            const duracionSlot=Number(configuracionSemanaActual?.duracion_minutos || 30);
+            const fijaSupabase=obtenerFijaQueSeCruza(dia.nombre,hora,duracionSlot);
+            const fija=Boolean(fijaBase || fijaSupabase);
 
 
             const cancelada =
@@ -1007,11 +1035,7 @@ async function mostrarHorarios(){
                 );
 
 
-            const cita =
-                citasDelDia.find(
-                    c =>
-                    c.hora === hora
-                );
+            const cita=obtenerCitaQueSeCruza(citasDelDia,hora,duracionSlot);
 
 
             /*
@@ -1510,6 +1534,8 @@ async function cargarAgendaAutomatica(){
 
     await cargarCancelacionesFijas();
 
+    await cargarPersonalizacionAgenda();
+
     actualizarEstadoAgenda();
 
     actualizarTitulo();
@@ -1615,24 +1641,25 @@ function obtenerSlotsConfigurados(nombreDia){
     if(!configuracionSemanaActual || !configuracionSemanaActual.horarios) return [];
     const d=configuracionSemanaActual.horarios[nombreDia];
     if(!d || !d.activo) return [];
-    const inicio=minutosHora(d.inicio);
-    const cierre=minutosHora(d.cierre);
-    const almI=d.almuerzo_inicio ? minutosHora(d.almuerzo_inicio) : null;
-    const almF=d.almuerzo_fin ? minutosHora(d.almuerzo_fin) : null;
     const interval=Number(configuracionSemanaActual.intervalo_minutos||30);
     const duration=Number(configuracionSemanaActual.duracion_minutos||30);
-    const tramos=[];
-    if(almI!==null && almF!==null){
-        tramos.push([inicio,almI],[almF,cierre]);
-    }else{
-        tramos.push([inicio,cierre]);
+    let bloques=Array.isArray(d.bloques)?d.bloques:[];
+    // Compatibilidad temporal con una configuración V2 antigua.
+    if(!bloques.length && d.inicio && d.cierre){
+        if(d.almuerzo_inicio && d.almuerzo_fin){
+            bloques=[{inicio:d.inicio,fin:d.almuerzo_inicio},{inicio:d.almuerzo_fin,fin:d.cierre}];
+        }else bloques=[{inicio:d.inicio,fin:d.cierre}];
     }
     const slots=[];
-    tramos.forEach(([a,b])=>{
-        for(let m=a;m+duration<=b;m+=interval) slots.push(horaDesdeMinutos(m));
+    bloques.forEach(b=>{
+        const inicio=minutosHora(b.inicio), fin=minutosHora(b.fin);
+        for(let m=inicio;m+duration<=fin;m+=interval){
+            slots.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
+        }
     });
     return [...new Set(slots)].sort((a,b)=>minutosHora(a)-minutosHora(b));
 }
+
 async function cargarConfiguracionSemanaDesdeSupabase(fechaISO){
     if(!supabaseClient || !fechaISO) return null;
     const semana=domingoDeFecha(fechaISO);
@@ -1644,6 +1671,30 @@ async function cargarConfiguracionSemanaDesdeSupabase(fechaISO){
     configuracionSemanaActual=data;
     return data;
 }
+
+
+/* ============================================================
+   V3: FONDO COMPARTIDO CONFIGURADO POR EL ADMINISTRADOR
+============================================================ */
+async function cargarPersonalizacionAgenda(){
+    try{
+        const {data,error}=await supabaseClient.from("agenda_personalizacion")
+            .select("fondo_url,fondo_color").eq("id",1).maybeSingle();
+        if(error) throw error;
+        const color=data?.fondo_color||"#111111";
+        document.body.style.backgroundColor=color;
+        if(data?.fondo_url){
+            const url=String(data.fondo_url).replace(/'/g,"%27");
+            document.body.style.backgroundImage=`linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,.38)),url('${url}')`;
+        }else{
+            document.body.style.backgroundImage="none";
+        }
+        document.body.style.backgroundSize="cover";
+        document.body.style.backgroundPosition="center center";
+        document.body.style.backgroundAttachment="fixed";
+    }catch(e){console.warn("No se pudo cargar el fondo personalizado:",e);}
+}
+
 </script>
 
 </body>
