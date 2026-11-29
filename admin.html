@@ -2326,10 +2326,13 @@ async function cargarCitasFijas(){
 function hayCruceDeMinutos(inicioA, duracionA, inicioB, duracionB){
     return inicioA < inicioB + duracionB && inicioA + duracionA > inicioB;
 }
+function normalizarDiaFijo(valor){
+    return String(valor||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+}
 function obtenerFijaQueSeCruza(dia, hora, duracion=30){
     const inicio=minutosHora(hora);
     return (citasFijasSupabase || []).find(fija=>{
-        if(fija.dia_semana!==dia || fija.activa!==true) return false;
+        if(normalizarDiaFijo(fija.dia_semana)!==normalizarDiaFijo(dia) || fija.activa!==true) return false;
         const horaFija=String(fija.hora).substring(0,5);
         if(estaFijaCancelada(fechaActual,horaFija)) return false;
         const inicioFija=minutosHora(horaFija);
@@ -2349,7 +2352,7 @@ function obtenerCitaQueSeCruza(citas, hora, duracion=30){
 function obtenerFijaSupabase(dia, hora){
 
     return citasFijasSupabase.find(fija =>
-        fija.dia_semana === dia &&
+        normalizarDiaFijo(fija.dia_semana) === normalizarDiaFijo(dia) &&
         String(fija.hora).substring(0,5) === hora &&
         fija.activa === true
     );
@@ -2998,6 +3001,18 @@ function obtenerSlotsConfigurados(nombreDia){
             slots.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
         }
     });
+
+    // Mostrar también la hora exacta de cada cita fija activa aunque no coincida
+    // con la cuadrícula generada desde el inicio del bloque de trabajo.
+    // Mantener visibles todas las citas recurrentes existentes aunque el
+    // administrador haya cambiado el intervalo o editado los bloques horarios.
+    // Las fijas se conservan en su hora exacta (por ejemplo :00 o :20).
+    (citasFijasSupabase || []).forEach(fija=>{
+        if(normalizarDiaFijo(fija.dia_semana)!==normalizarDiaFijo(nombreDia) || fija.activa!==true) return;
+        const horaFija=String(fija.hora).substring(0,5);
+        if(/^([01]\d|2[0-3]):[0-5]\d$/.test(horaFija)) slots.push(horaFija);
+    });
+
     return [...new Set(slots)].sort((a,b)=>minutosHora(a)-minutosHora(b));
 }
 async function guardarConfiguracionAgenda(){
