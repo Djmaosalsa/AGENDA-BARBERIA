@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="agenda-version" content="JM-V3.2-2026-11-29">
+<meta name="agenda-version" content="JM-V3.2.1-2026-11-29">
 <title>Administrador - Barbería JM</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -18,6 +18,36 @@ body{
     color:white;
     margin:0;
     padding:20px;
+    min-height:100vh;
+    position:relative;
+    isolation:isolate;
+}
+
+/* Fondo compartido con la agenda de clientes: fijo, sin desplazarse con el contenido. */
+#fondoAgendaFijo{
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    overflow:hidden;
+    pointer-events:none;
+    background-color:#111;
+}
+#fondoAgendaFijo img{
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:auto;
+    height:auto;
+    max-width:100vw;
+    max-height:100vh;
+    object-fit:contain;
+}
+#fondoAgendaFijo::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,.38);
 }
 
 .container{
@@ -268,6 +298,11 @@ const supabaseClient = window.supabase.createClient(
 </head>
 
 <body>
+
+<!-- Mismo fondo compartido que ve el cliente. La capa queda fija y no participa del scroll. -->
+<div id="fondoAgendaFijo" aria-hidden="true">
+    <img id="imagenFondoAgenda" alt="" style="display:none">
+</div>
 
 <!-- ==================================================
      LOGIN
@@ -3064,7 +3099,8 @@ async function guardarColorFondoAgenda(){
     const color=document.getElementById("cfgFondoColor").value;
     const {error}=await supabaseClient.rpc("guardar_personalizacion_agenda",{p_fondo_url:fondoAgendaURLActual,p_fondo_color:color});
     if(error){document.getElementById("fondoEstado").textContent="❌ "+error.message;return;}
-    document.getElementById("fondoEstado").textContent="✅ Color guardado para la agenda de clientes.";
+    aplicarFondoEnAdministrador(fondoAgendaURLActual,color);
+    document.getElementById("fondoEstado").textContent="✅ Color guardado para la agenda de clientes y el administrador.";
     await supabaseClient.channel("agenda-publica").send({type:"broadcast",event:"agenda_actualizada",payload:{tipo:"personalizacion_actualizada"}});
 }
 async function subirFondoAgenda(){
@@ -3084,15 +3120,38 @@ async function subirFondoAgenda(){
     const color=document.getElementById("cfgFondoColor").value;
     const {error}=await supabaseClient.rpc("guardar_personalizacion_agenda",{p_fondo_url:fondoAgendaURLActual,p_fondo_color:color});
     if(error){estado.textContent="El archivo subió, pero no se guardó la configuración: "+error.message;return;}
-    estado.textContent="✅ Fondo publicado en la agenda de clientes.";
+    estado.textContent="✅ Fondo publicado en la agenda de clientes y el administrador.";
     await supabaseClient.channel("agenda-publica").send({type:"broadcast",event:"agenda_actualizada",payload:{tipo:"personalizacion_actualizada"}});
 }
+function aplicarFondoEnAdministrador(fondoUrl,color){
+    const capa=document.getElementById("fondoAgendaFijo");
+    const imagen=document.getElementById("imagenFondoAgenda");
+    if(!capa || !imagen) return;
+
+    capa.style.backgroundColor=color||"#111111";
+    if(fondoUrl){
+        // No convertir a background-size: cover: se conserva la proporción y el GIF anima normalmente.
+        imagen.onload=()=>{imagen.style.display="block";};
+        imagen.onerror=()=>{
+            imagen.style.display="none";
+            console.warn("No se pudo cargar la imagen/GIF de fondo del administrador.");
+        };
+        imagen.src=String(fondoUrl);
+    }else{
+        imagen.removeAttribute("src");
+        imagen.style.display="none";
+    }
+}
+
 async function cargarFondoActualAdmin(){
     const {data,error}=await supabaseClient.from("agenda_personalizacion").select("fondo_url,fondo_color").eq("id",1).maybeSingle();
     if(error){console.warn("No se pudo leer personalización:",error);fondoAdminCargado=true;return;}
     fondoAdminCargado=true;
     fondoAgendaURLActual=data?.fondo_url||null;
-    if(data?.fondo_color) document.getElementById("cfgFondoColor").value=data.fondo_color;
+    const color=data?.fondo_color||"#111111";
+    const selectorColor=document.getElementById("cfgFondoColor");
+    if(selectorColor) selectorColor.value=color;
+    aplicarFondoEnAdministrador(fondoAgendaURLActual,color);
 }
 
 /* WEB PUSH: requiere clave pública VAPID y Edge Function desplegada */
