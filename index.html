@@ -378,12 +378,7 @@ console.log("✅ Supabase conectado correctamente");
    SEMANA BASE
 ================================================== */
 
-const FECHA_BASE =
-    new Date(
-        2026,
-        8,
-        15
-    );
+const FECHA_BASE = new Date(2026, 8, 13);
 
 
 let numeroSemana = 0;
@@ -539,111 +534,27 @@ function existeCitaFija(dia, hora){
 */
 
 function agendaEstaAbierta(){
-
-    const ahora =
-        new Date();
-
-    const dia =
-        ahora.getDay();
-
-    const hora =
-        ahora.getHours();
-
-    if(
-        dia === 6 &&
-        hora >= 21
-    ){
-        return false;
-    }
-
-    if(
-        dia === 0 &&
-        hora < 12
-    ){
-        return false;
-    }
-
+    const partes=new Intl.DateTimeFormat("en-US",{
+        timeZone:"America/Bogota",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+    }).formatToParts(new Date());
+    const v={}; partes.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});
+    const dia={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[v.weekday];
+    const total=Number(v.hour)*60+Number(v.minute);
+    if(dia===6 && total>=1260) return false;
+    if(dia===0 && total<720) return false;
     return true;
-
 }
 
 
 function calcularNumeroSemanaAutomatico(){
-
-    const ahora =
-        new Date();
-
-    const dia =
-        ahora.getDay();
-
-    let martesActual =
-        new Date(ahora);
-
-    /*
-       Domingo:
-       se muestra la semana que comienza
-       el martes siguiente.
-    */
-
-    if(dia === 0){
-
-        martesActual.setDate(
-            ahora.getDate() + 2
-        );
-
-    }
-
-    /*
-       Lunes:
-       se muestra el martes siguiente.
-    */
-
-    else if(dia === 1){
-
-        martesActual.setDate(
-            ahora.getDate() + 1
-        );
-
-    }
-
-    /*
-       Martes a sábado:
-       se usa el martes de esta semana.
-    */
-
-    else{
-
-        martesActual.setDate(
-            ahora.getDate() -
-            (dia - 2)
-        );
-
-    }
-
-
-    martesActual.setHours(
-        0,0,0,0
-    );
-
-
-    const base =
-        new Date(FECHA_BASE);
-
-    base.setHours(
-        0,0,0,0
-    );
-
-
-    const diferencia =
-        martesActual.getTime() -
-        base.getTime();
-
-
-    return Math.round(
-        diferencia /
-        (1000 * 60 * 60 * 24 * 7)
-    );
-
+    const iso=fechaHoyBogota();
+    const p=iso.split("-").map(Number);
+    const ahora=new Date(p[0],p[1]-1,p[2]);
+    const domingo=new Date(ahora);
+    domingo.setDate(ahora.getDate()-ahora.getDay());
+    const base=new Date(FECHA_BASE);
+    base.setHours(0,0,0,0);
+    return Math.floor((domingo-base)/604800000);
 }
 
 
@@ -684,55 +595,19 @@ function actualizarEstadoAgenda(){
 ================================================== */
 
 function obtenerSemana(){
-
-    const inicio =
-        new Date(FECHA_BASE);
-
-    inicio.setDate(
-        inicio.getDate() +
-        numeroSemana * 7
-    );
-
-
+    const inicio = new Date(FECHA_BASE);
+    inicio.setDate(inicio.getDate() + numeroSemana * 7);
     const resultado = [];
-
-
-    for(
-        let i=0;
-        i<5;
-        i++
-    ){
-
-        const fecha =
-            new Date(inicio);
-
-        fecha.setDate(
-            inicio.getDate()+i
-        );
-
-
+    for(let i=0;i<7;i++){
+        const fecha = new Date(inicio);
+        fecha.setDate(inicio.getDate()+i);
         resultado.push({
-
-            fecha:
-                formatoFecha(fecha),
-
-            nombre:
-                obtenerNombreDia(
-                    fecha.getDay()
-                ),
-
-            corto:
-                obtenerCortoDia(
-                    fecha
-                )
-
+            fecha: formatoFecha(fecha),
+            nombre: obtenerNombreDia(fecha.getDay()),
+            corto: obtenerCortoDia(fecha)
         });
-
     }
-
-
     return resultado;
-
 }
 
 
@@ -741,48 +616,13 @@ function obtenerSemana(){
 ================================================== */
 
 function obtenerNombreDia(numero){
-
-    const nombres = {
-
-        2:"MARTES",
-        3:"MIÉRCOLES",
-        4:"JUEVES",
-        5:"VIERNES",
-        6:"SÁBADO"
-
-    };
-
-
-    return nombres[numero];
-
+    return ["DOMINGO","LUNES","MARTES","MIÉRCOLES","JUEVES","VIERNES","SÁBADO"][numero];
 }
 
 
 function obtenerCortoDia(fecha){
-
-    const nombres = {
-
-        2:"MAR",
-        3:"MIÉ",
-        4:"JUE",
-        5:"VIE",
-        6:"SÁB"
-
-    };
-
-
-    return (
-
-        nombres[fecha.getDay()] +
-
-        " " +
-
-        String(
-            fecha.getDate()
-        ).padStart(2,"0")
-
-    );
-
+    const nombres=["DOM","LUN","MAR","MIÉ","JUE","VIE","SÁB"];
+    return nombres[fecha.getDay()]+" "+String(fecha.getDate()).padStart(2,"0");
 }
 
 
@@ -855,7 +695,7 @@ function actualizarTitulo(){
         " AL " +
 
         formatearFecha(
-            dias[4].fecha
+            dias[6].fecha
         );
 
 }
@@ -1138,7 +978,7 @@ async function mostrarHorarios(){
         citas[fechaActual] || [];
 
 
-    horarios[dia.nombre].forEach(
+    obtenerSlotsConfigurados(dia.nombre).forEach(
         hora => {
 
             const div =
@@ -1151,9 +991,7 @@ async function mostrarHorarios(){
                 "slot";
 
 
-            const fijaBase =
-                citasFijas[dia.nombre] &&
-                citasFijas[dia.nombre].includes(hora);
+            const fijaBase = false;
 
             const fijaSupabase =
                 existeCitaFija(dia.nombre, hora);
@@ -1517,6 +1355,18 @@ async function enviarWhatsApp(){
        que el horario siga disponible.
     */
 
+    try{
+        await cargarConfiguracionSemanaDesdeSupabase(fechaActual);
+    }catch(error){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ Agenda temporalmente no disponible</h2><p>No se pudo consultar la jornada. Intenta nuevamente más tarde.</p></div>`;
+        return;
+    }
+    const configDia = configuracionSemanaActual?.horarios?.[dia.nombre];
+    if(!configDia || !configDia.activo){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>🔒 Día no habilitado</h2><p>La barbería no recibe reservas para este día.</p></div>`;
+        return;
+    }
+
     const citas =
         await obtenerCitas();
 
@@ -1736,6 +1586,64 @@ setInterval(
     200000
 );
 
+
+/* ============================================================
+   CONFIGURACION SEMANAL CENTRAL - DOMINGO A SABADO
+============================================================ */
+let configuracionSemanaActual = null;
+const DIAS_AGENDA = ["DOMINGO","LUNES","MARTES","MIÉRCOLES","JUEVES","VIERNES","SÁBADO"];
+function fechaHoyBogota(){
+    const p=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Bogota",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+    const v={}; p.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});
+    return `${v.year}-${v.month}-${v.day}`;
+}
+function domingoDeFecha(fechaISO){
+    const p = fechaISO.split("-").map(Number);
+    const d = new Date(p[0],p[1]-1,p[2]);
+    d.setDate(d.getDate()-d.getDay());
+    return formatoFecha(d);
+}
+function minutosHora(h){
+    if(h==="24:00") return 1440;
+    const a=h.split(":").map(Number);
+    return a[0]*60+a[1];
+}
+function horaDesdeMinutos(m){
+    return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+}
+function obtenerSlotsConfigurados(nombreDia){
+    if(!configuracionSemanaActual || !configuracionSemanaActual.horarios) return [];
+    const d=configuracionSemanaActual.horarios[nombreDia];
+    if(!d || !d.activo) return [];
+    const inicio=minutosHora(d.inicio);
+    const cierre=minutosHora(d.cierre);
+    const almI=d.almuerzo_inicio ? minutosHora(d.almuerzo_inicio) : null;
+    const almF=d.almuerzo_fin ? minutosHora(d.almuerzo_fin) : null;
+    const interval=Number(configuracionSemanaActual.intervalo_minutos||30);
+    const duration=Number(configuracionSemanaActual.duracion_minutos||30);
+    const tramos=[];
+    if(almI!==null && almF!==null){
+        tramos.push([inicio,almI],[almF,cierre]);
+    }else{
+        tramos.push([inicio,cierre]);
+    }
+    const slots=[];
+    tramos.forEach(([a,b])=>{
+        for(let m=a;m+duration<=b;m+=interval) slots.push(horaDesdeMinutos(m));
+    });
+    return [...new Set(slots)].sort((a,b)=>minutosHora(a)-minutosHora(b));
+}
+async function cargarConfiguracionSemanaDesdeSupabase(fechaISO){
+    if(!supabaseClient || !fechaISO) return null;
+    const semana=domingoDeFecha(fechaISO);
+    const {data,error}=await supabaseClient.rpc("obtener_configuracion_semana",{p_semana_inicio:semana});
+    if(error){
+        console.error("No se pudo cargar la configuración semanal:",error);
+        throw error;
+    }
+    configuracionSemanaActual=data;
+    return data;
+}
 </script>
 
 </body>

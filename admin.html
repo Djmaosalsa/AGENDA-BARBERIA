@@ -291,6 +291,29 @@ const supabaseClient = window.supabase.createClient(
     <h1>💈 Agenda Barbería</h1>
     <div id="estadoAgenda" class="panel" style="text-align:center;"></div>
 
+<div class="panel" id="panelConfiguracionAgenda">
+  <h2>⚙️ Configurar jornada semanal</h2>
+  <p class="aviso">Estos horarios solo los puede modificar el administrador autorizado.</p>
+  <label>Día de la semana</label>
+  <select id="cfgDia">
+    <option>DOMINGO</option><option>LUNES</option><option>MARTES</option>
+    <option>MIÉRCOLES</option><option>JUEVES</option><option>VIERNES</option><option>SÁBADO</option>
+  </select>
+  <label><input type="checkbox" id="cfgActivo" checked style="width:auto;"> Día habilitado</label>
+  <label>Hora de inicio</label><input type="time" id="cfgInicio" value="09:00">
+  <label>Inicio del almuerzo (opcional)</label><input type="time" id="cfgAlmuerzoInicio">
+  <label>Fin del almuerzo (opcional)</label><input type="time" id="cfgAlmuerzoFin">
+  <label>Hora de cierre</label><input type="time" id="cfgCierre" value="19:30">
+  <label><input type="checkbox" id="cfgMedianoche" style="width:auto;"> Cerrar a las 12:00 a. m. (medianoche)</label>
+  <label>Intervalo entre citas</label>
+  <select id="cfgIntervalo"><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30" selected>30 minutos</option></select>
+  <label>Duración de cada servicio</label>
+  <select id="cfgDuracion"><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30" selected>30 minutos</option></select>
+  <button type="button" onclick="guardarConfiguracionAgenda()">💾 GUARDAR HORARIOS DE ESTA SEMANA</button>
+  <p id="cfgEstado" class="aviso"></p>
+</div>
+
+
 
     <div class="panel">
 
@@ -655,11 +678,7 @@ async function cargarClientes(filtro = ""){
    FECHA BASE
 ================================================== */
 
-const FECHA_BASE = new Date(
-    2026,
-    8,
-    15
-);
+const FECHA_BASE = new Date(2026, 8, 13);
 
 
 /*
@@ -774,54 +793,19 @@ const citasFijas = {
 ================================================== */
 
 function obtenerSemana(){
-
-    const inicio =
-        new Date(FECHA_BASE);
-
-    inicio.setDate(
-        inicio.getDate() +
-        (numeroSemana * 7)
-    );
-
-
+    const inicio = new Date(FECHA_BASE);
+    inicio.setDate(inicio.getDate() + numeroSemana * 7);
     const resultado = [];
-
-
-    for(
-        let i = 0;
-        i < 5;
-        i++
-    ){
-
-        const fecha =
-            new Date(inicio);
-
-        fecha.setDate(
-            inicio.getDate() + i
-        );
-
-
+    for(let i=0;i<7;i++){
+        const fecha = new Date(inicio);
+        fecha.setDate(inicio.getDate()+i);
         resultado.push({
-
-            fecha:formatoFecha(fecha),
-
-            nombre:
-                obtenerNombreDia(
-                    fecha.getDay()
-                ),
-
-            corto:
-                obtenerCortoDia(
-                    fecha
-                )
-
+            fecha: formatoFecha(fecha),
+            nombre: obtenerNombreDia(fecha.getDay()),
+            corto: obtenerCortoDia(fecha)
         });
-
     }
-
-
     return resultado;
-
 }
 
 
@@ -830,48 +814,13 @@ function obtenerSemana(){
 ================================================== */
 
 function obtenerNombreDia(numero){
-
-    const nombres = {
-
-        2:"MARTES",
-        3:"MIÉRCOLES",
-        4:"JUEVES",
-        5:"VIERNES",
-        6:"SÁBADO"
-
-    };
-
-
-    return nombres[numero];
-
+    return ["DOMINGO","LUNES","MARTES","MIÉRCOLES","JUEVES","VIERNES","SÁBADO"][numero];
 }
 
 
 function obtenerCortoDia(fecha){
-
-    const nombres = {
-
-        2:"MAR",
-        3:"MIÉ",
-        4:"JUE",
-        5:"VIE",
-        6:"SÁB"
-
-    };
-
-
-    const nombre =
-        nombres[fecha.getDay()];
-
-
-    return (
-        nombre +
-        " " +
-        String(
-            fecha.getDate()
-        ).padStart(2,"0")
-    );
-
+    const nombres=["DOM","LUN","MAR","MIÉ","JUE","VIE","SÁB"];
+    return nombres[fecha.getDay()]+" "+String(fecha.getDate()).padStart(2,"0");
 }
 
 
@@ -937,7 +886,7 @@ function actualizarTituloSemana(){
         dias[0].fecha;
 
     const ultimo =
-        dias[4].fecha;
+        dias[6].fecha;
 
 
     document.getElementById(
@@ -1026,39 +975,26 @@ function cargarSemana(){
 ================================================== */
 
 function agendaEstaAbierta(){
-
-    const ahora = new Date();
-    const dia = ahora.getDay();
-    const total = ahora.getHours() * 60 + ahora.getMinutes();
-
-    // Sábado desde las 9:00 PM hasta domingo 11:59 AM: cerrada.
-    if(dia === 6 && total >= 1260) return false;
-    if(dia === 0 && total < 720) return false;
-
+    const partes=new Intl.DateTimeFormat("en-US",{
+        timeZone:"America/Bogota",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+    }).formatToParts(new Date());
+    const v={}; partes.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});
+    const dia={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[v.weekday];
+    const total=Number(v.hour)*60+Number(v.minute);
+    if(dia===6 && total>=1260) return false;
+    if(dia===0 && total<720) return false;
     return true;
 }
 
 function calcularNumeroSemanaAutomatico(){
-
-    const ahora = new Date();
-    const base = new Date(FECHA_BASE);
-
-    ahora.setHours(0,0,0,0);
+    const iso=fechaHoyBogota();
+    const p=iso.split("-").map(Number);
+    const ahora=new Date(p[0],p[1]-1,p[2]);
+    const domingo=new Date(ahora);
+    domingo.setDate(ahora.getDate()-ahora.getDay());
+    const base=new Date(FECHA_BASE);
     base.setHours(0,0,0,0);
-
-    let martes = new Date(ahora);
-
-    if(ahora.getDay() === 0){
-        martes.setDate(ahora.getDate() + 2);
-    }else if(ahora.getDay() === 1){
-        martes.setDate(ahora.getDate() + 1);
-    }else{
-        martes.setDate(ahora.getDate() - (ahora.getDay() - 2));
-    }
-
-    const diferencia = Math.floor((martes - base) / 86400000);
-
-    return Math.floor(diferencia / 7);
+    return Math.floor((domingo-base)/604800000);
 }
 
 function actualizarEstadoAgenda(){
@@ -1313,6 +1249,11 @@ async function mostrarHorarios(){
 
     contenedor.innerHTML = "";
 
+    const configDiaAdmin = configuracionAdminSemana?.horarios?.[dia.nombre];
+    if(!configDiaAdmin || !configDiaAdmin.activo){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h3>🔒 Día desactivado</h3><p>Activa este día desde Configurar jornada semanal para habilitar nuevos espacios.</p></div>`;
+        return;
+    }
 
     const resultadoCitas = await supabaseClient.rpc("obtener_citas_admin");
 
@@ -1351,7 +1292,7 @@ const citas = {};
     let lista = [];
 
 
-    horarios[dia.nombre].forEach(
+    obtenerSlotsConfigurados(dia.nombre).forEach(
         hora => {
 
             lista.push({
@@ -1425,9 +1366,7 @@ const citas = {};
             item.hora
         );
 
-        const fijaBase =
-            citasFijas[dia.nombre] &&
-            citasFijas[dia.nombre].includes(item.hora);
+        const fijaBase = false;
 
         const fija = Boolean(
             fijaBase || fijaSupabase
@@ -1488,6 +1427,7 @@ const citas = {};
                 >
                     🗑️ CANCELAR ESTA SEMANA
                 </button>
+                ${fijaSupabase ? `<button type="button" onclick="quitarCitaFija(${fijaSupabase.id})">❌ ELIMINAR DEFINITIVAMENTE</button>` : ""}
 
             `;
 
@@ -1532,6 +1472,7 @@ const citas = {};
                 >
                     ➕ ASIGNAR
                 </button>
+                ${fijaSupabase ? `<button type="button" onclick="quitarCitaFija(${fijaSupabase.id})">❌ ELIMINAR DEFINITIVAMENTE</button>` : ""}
 
             `;
 
@@ -1666,64 +1607,19 @@ const citas = {};
 ================================================== */
 
 async function cancelarCitaFija(hora){
-
-    if(
-        !confirm(
-            "¿Cancelar esta cita fija SOLO para esta fecha?"
-        )
-    ){
+    if(!confirm("¿Cancelar esta cita fija solamente para la fecha seleccionada? La próxima semana volverá a estar activa.")) return;
+    const {error}=await supabaseClient.rpc("cancelar_cita_fija_semana",{
+        p_fecha:fechaActual,
+        p_hora:hora
+    });
+    if(error){
+        console.error("Error cancelando cita fija:",error);
+        alert("No se pudo cancelar la cita fija. Verifica tu sesión de administrador.");
         return;
     }
-
-    // Guardar la cancelación en Supabase
-    const { error } = await supabaseClient
-        .from("cancelaciones_fijas")
-        .insert({
-            fecha: fechaActual,
-            hora: hora
-        });
-
-    if(error){
-
-        // Si ya estaba cancelada para esa fecha
-        if(error.code === "23505"){
-            alert("ℹ️ Esta cita ya estaba liberada para esta fecha.");
-        }else{
-            console.error(
-                "Error guardando cancelación fija:",
-                error
-            );
-
-            alert(
-                "❌ No se pudo liberar la cita.\n\n" +
-                "La cita existente no fue modificada."
-            );
-
-            return;
-        }
-    }
-
-    // Mantener también el registro local del administrador
-    // para no alterar el funcionamiento actual del panel.
-    const datos = obtenerCancelacionesFijas();
-
-    if(!datos[fechaActual]){
-        datos[fechaActual] = [];
-    }
-
-    if(!datos[fechaActual].includes(hora)){
-        datos[fechaActual].push(hora);
-    }
-
-    guardarCancelacionesFijas(datos);
-
-    // Actualizar solamente la vista del administrador
-    mostrarHorarios();
-
-    alert(
-        "✅ Cita liberada para esta fecha.\n\n" +
-        "Ahora la cancelación también quedó guardada en Supabase."
-    );
+    await cargarCancelacionesFijas();
+    await mostrarHorarios();
+    alert("✅ Cita fija cancelada únicamente para esta fecha.");
 }
 
 
@@ -1942,7 +1838,8 @@ async function guardarCita(fecha, hora, nombre, whatsapp, especial){
                     nombre_cliente: nombre,
                     whatsapp_cliente: whatsapp,
                     tipo: especial ? "especial" : "normal",
-                    estado: "ocupada"
+                    estado: "ocupada",
+                    duracion_minutos: especial ? 15 : Number(configuracionAdminSemana?.duracion_minutos || 30)
                 }]);
 
 
@@ -2026,51 +1923,19 @@ function cerrarModalEspecial(){
    VALIDAR JORNADA
 ================================================== */
 
-function estaDentroJornada(
-    dia,
-    minutos
-){
-
-    const jornadas = {
-
-        MARTES:[
-            [540,660],
-            [720,750],
-            [840,1170]
-        ],
-
-        MIÉRCOLES:[
-            [540,660],
-            [720,750],
-            [840,1170]
-        ],
-
-        JUEVES:[
-            [540,660],
-            [720,750],
-            [840,1170]
-        ],
-
-        VIERNES:[
-            [510,660],
-            [720,750],
-            [840,1170]
-        ],
-
-        SÁBADO:[
-            [480,750],
-            [840,1170]
-        ]
-
-    };
-
-
-    return jornadas[dia].some(
-        rango =>
-        minutos >= rango[0] &&
-        minutos + 30 <= rango[1]
-    );
-
+function estaDentroJornada(dia,minutos){
+    const d=configuracionAdminSemana?.horarios?.[dia];
+    if(!d || !d.activo) return false;
+    const fin=minutos+15;
+    const inicio=minutosHora(d.inicio);
+    const cierre=minutosHora(d.cierre);
+    if(minutos<inicio || fin>cierre) return false;
+    if(d.almuerzo_inicio && d.almuerzo_fin){
+        const ai=minutosHora(d.almuerzo_inicio);
+        const af=minutosHora(d.almuerzo_fin);
+        if(minutos<af && fin>ai) return false;
+    }
+    return true;
 }
 
 
@@ -2078,199 +1943,35 @@ function estaDentroJornada(
    CITA ESPECIAL
 ================================================== */
 
-function guardarCitaEspecial(){
-
-    const hora =
-        document.getElementById(
-            "horaEspecial"
-        ).value;
-
-
-    const nombre =
-        document.getElementById(
-            "nombreEspecial"
-        ).value.trim();
-
-
-    const whatsapp =
-        document.getElementById(
-            "whatsappEspecial"
-        ).value.trim();
-
-
-    if(
-        !hora ||
-        !nombre ||
-        !whatsapp
-    ){
-
-        alert(
-            "Completa todos los campos."
-        );
-
+async function guardarCitaEspecial(){
+    const hora=document.getElementById("horaEspecial").value;
+    const nombre=document.getElementById("nombreEspecial").value.trim();
+    const whatsapp=document.getElementById("whatsappEspecial").value.trim();
+    if(!hora || !nombre || !whatsapp){
+        alert("Completa todos los campos.");
         return;
-
     }
-
-
-    const minutos =
-        convertirMinutos(hora);
-
-
-    if(
-        minutos % 15 !== 0
-    ){
-
-        alert(
-            "La hora debe estar en intervalos de 15 minutos."
-        );
-
+    if(convertirMinutos(hora)%15!==0){
+        alert("La hora debe estar en intervalos de 15 minutos.");
         return;
-
     }
-
-
-    const dia =
-        obtenerSemana().find(
-            d =>
-            d.fecha === fechaActual
-        );
-
-
-    if(
-        !estaDentroJornada(
-            dia.nombre,
-            minutos
-        )
-    ){
-
-        alert(
-            "Esa hora está fuera del horario."
-        );
-
+    const dia=obtenerSemana().find(d=>d.fecha===fechaActual);
+    if(!dia || !estaDentroJornada(dia.nombre,convertirMinutos(hora))){
+        alert("Esa hora está fuera del horario configurado.");
         return;
-
     }
-
-
-    const citas =
-        obtenerCitas();
-
-
-    const citasDia =
-        citas[fechaActual] || [];
-
-
-    if(
-        citasDia.some(
-            c =>
-            c.hora === hora
-        )
-    ){
-
-        alert(
-            "Esa hora ya está ocupada."
-        );
-
+    const citas=await obtenerCitas();
+    const citasDia=citas[fechaActual]||[];
+    if(citasDia.some(c=>c.hora===hora)){
+        alert("Esa hora ya está ocupada.");
         return;
-
     }
-
-
-    if(
-        citasFijas[dia.nombre]
-            .includes(hora)
-        &&
-        !estaFijaCancelada(
-            fechaActual,
-            hora
-        )
-    ){
-
-        alert(
-            "Esa hora pertenece a una cita fija."
-        );
-
+    if(obtenerFijaSupabase(dia.nombre,hora) && !estaFijaCancelada(fechaActual,hora)){
+        alert("Esa hora pertenece a una cita fija.");
         return;
-
     }
-
-
-    if(
-        !citas[fechaActual]
-    ){
-
-        citas[fechaActual] = [];
-
-    }
-
-
-    citas[fechaActual].push({
-
-        hora:hora,
-
-        nombre:nombre,
-
-        whatsapp:whatsapp,
-
-        especial:true
-
-    });
-
-
-    guardarCitas(citas);
-
-
-    const especiales =
-        obtenerEspeciales();
-
-
-    if(
-        !especiales[fechaActual]
-    ){
-
-        especiales[fechaActual] = [];
-
-    }
-
-
-    especiales[fechaActual].push({
-
-        hora:hora,
-
-        nombre:nombre,
-
-        whatsapp:whatsapp
-
-    });
-
-
-    guardarEspeciales(
-        especiales
-    );
-
-
-    document.getElementById(
-        "horaEspecial"
-    ).value = "";
-
-
-    document.getElementById(
-        "nombreEspecial"
-    ).value = "";
-
-
-    document.getElementById(
-        "whatsappEspecial"
-    ).value = "";
-
-
+    await guardarCita(fechaActual,hora,nombre,whatsapp,true);
     cerrarModalEspecial();
-
-    mostrarHorarios();
-
-    mostrarListaEspeciales();
-
 }
 
 
@@ -2594,8 +2295,19 @@ async function entrar(){
         return;
     }
 
+    const correoAutorizado = "mauriciopl56@gmail.com";
+    if((data.user?.email || "").toLowerCase() !== correoAutorizado){
+        await supabaseClient.auth.signOut();
+        error.textContent = "Esta cuenta no tiene permisos de administrador.";
+        return;
+    }
     console.log("✅ ADMINISTRADOR AUTENTICADO");
     localStorage.setItem("recordarAdmin", recordar ? "si" : "no");
+    if(recordar){
+        localStorage.setItem("emailAdminRecordado",email);
+    }else{
+        localStorage.removeItem("emailAdminRecordado");
+    }
 
     document.getElementById("login")
         .classList.add("oculto");
@@ -2612,10 +2324,10 @@ async function entrar(){
 }
 
 
-function cerrarSesion(){
-
+async function cerrarSesion(){
+    await supabaseClient.auth.signOut();
+    localStorage.removeItem("recordarAdmin");
     location.reload();
-
 }
 
 
@@ -2658,15 +2370,14 @@ document.getElementById("buscarCliente").addEventListener("input", function(){
 });
 async function revisarSesionRecordada(){
     const recordar = localStorage.getItem("recordarAdmin");
-
-    if(recordar !== "si"){
-        return;
-    }
+    const correoGuardado = localStorage.getItem("emailAdminRecordado");
+    if(correoGuardado) document.getElementById("emailAdmin").value = correoGuardado;
+    if(recordar !== "si") return;
 
     const { data } = await supabaseClient.auth.getSession();
-
-    if(data.session){
-        console.log("✅ SESIÓN RECORDADA");
+    const correoSesion = (data.session?.user?.email || "").toLowerCase();
+    if(data.session && correoSesion === "mauriciopl56@gmail.com"){
+        console.log("✅ SESIÓN ADMINISTRADOR RECORDADA");
 
         document.getElementById("login").classList.add("oculto");
         document.getElementById("admin").classList.remove("oculto");
@@ -2680,9 +2391,20 @@ async function revisarSesionRecordada(){
             cargarSemana();
         });
         cargarClientes();
+    }else if(data.session){
+        await supabaseClient.auth.signOut();
+        document.getElementById("login").classList.remove("oculto");
+        document.getElementById("admin").classList.add("oculto");
     }
 }
 
+document.addEventListener("DOMContentLoaded",function(){
+    const savedEmail=localStorage.getItem("emailAdminRecordado");
+    if(savedEmail){
+        document.getElementById("emailAdmin").value=savedEmail;
+        document.getElementById("recordarme").checked=true;
+    }
+});
 revisarSesionRecordada();
 
 /* =========================================================
@@ -2759,42 +2481,19 @@ function obtenerFijaSupabase(dia, hora){
 /* CANCELAR FIJA SOLO ESTA FECHA */
 
 async function cancelarCitaFija(hora){
-
-    if(!confirm("¿Cancelar esta cita fija SOLO para esta fecha?")){
+    if(!confirm("¿Cancelar esta cita fija solamente para la fecha seleccionada? La próxima semana volverá a estar activa.")) return;
+    const {error}=await supabaseClient.rpc("cancelar_cita_fija_semana",{
+        p_fecha:fechaActual,
+        p_hora:hora
+    });
+    if(error){
+        console.error("Error cancelando cita fija:",error);
+        alert("No se pudo cancelar la cita fija. Verifica tu sesión de administrador.");
         return;
     }
-
-    const { error } =
-        await supabaseClient
-            .from("cancelaciones_fijas")
-            .insert({
-                fecha: fechaActual,
-                hora: hora
-            });
-
-    if(error && error.code !== "23505"){
-
-        console.error("Error guardando cancelación fija:", error);
-        alert("❌ No se pudo liberar la cita.");
-        return;
-    }
-
     await cargarCancelacionesFijas();
-
-    await supabaseClient
-        .channel("agenda-publica")
-        .send({
-            type:"broadcast",
-            event:"cancelacion_fija_actualizada",
-            payload:{
-                fecha:fechaActual,
-                hora:hora
-            }
-        });
-
     await mostrarHorarios();
-
-    alert("✅ Cita fija liberada para esta fecha.");
+    alert("✅ Cita fija cancelada únicamente para esta fecha.");
 }
 
 
@@ -3158,39 +2857,17 @@ async function guardarFijaExtra(){
 }
 
 async function quitarCitaFija(id){
-
-    if(!confirm("¿Quitar esta cita fija definitivamente?")){
-        return;
-    }
-
-    const { error } =
-        await supabaseClient
-            .from("citas_fijas")
-            .delete()
-            .eq("id", id);
-
+    if(!confirm("¿Eliminar definitivamente esta cita fija? Dejará de repetirse en las próximas semanas. Las citas ya reservadas no se borrarán.")) return;
+    const {error}=await supabaseClient.rpc("eliminar_cita_fija_definitiva",{p_id:id});
     if(error){
-        console.error("Error eliminando cita fija:", error);
-        alert("❌ No se pudo quitar la cita fija.");
+        console.error("Error eliminando cita fija:",error);
+        alert("No se pudo eliminar la cita fija. Verifica tu sesión de administrador.");
         return;
     }
-
     await cargarCitasFijas();
-
-    await supabaseClient
-        .channel("agenda-publica")
-        .send({
-            type:"broadcast",
-            event:"agenda_actualizada",
-            payload:{
-                tipo:"cita_fija_eliminada",
-                id:id
-            }
-        });
-
     await mostrarHorarios();
-
-    alert("✅ Cita fija quitada correctamente.");
+    if(typeof cargarClientesFijos==="function") await cargarClientesFijos();
+    alert("✅ Cita fija eliminada definitivamente.");
 }
 
 
@@ -3287,6 +2964,109 @@ document.addEventListener(
     }
 );
 
+
+/* ============================================================
+   ADMINISTRADOR: CONFIGURACION Y CONTROL DE ACCESO
+============================================================ */
+let configuracionAdminSemana = null;
+let cargandoConfigAdmin = false;
+let semanaConfigAdminCargada = null;
+function fechaHoyBogota(){
+    const p=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Bogota",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+    const v={}; p.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});
+    return `${v.year}-${v.month}-${v.day}`;
+}
+async function cargarConfiguracionSemanaAdmin(){
+    if(cargandoConfigAdmin || !fechaActual) return;
+    const semana=domingoDeFecha(fechaActual);
+    if(configuracionAdminSemana && semanaConfigAdminCargada===semana) return;
+    cargandoConfigAdmin=true;
+    try{
+        const {data,error}=await supabaseClient.rpc("obtener_configuracion_semana",{p_semana_inicio:semana});
+        if(error) throw error;
+        configuracionAdminSemana=data;
+        semanaConfigAdminCargada=semana;
+        const i=document.getElementById("cfgIntervalo");
+        const d=document.getElementById("cfgDuracion");
+        if(i) i.value=String(data.intervalo_minutos);
+        if(d) d.value=String(data.duracion_minutos);
+        cargarDiaConfigEnFormulario();
+    }catch(e){
+        console.error("Error cargando configuración semanal:",e);
+        const estado=document.getElementById("cfgEstado");
+        if(estado) estado.textContent="No se pudo cargar la configuración. Revisa la conexión.";
+    }finally{
+        cargandoConfigAdmin=false;
+    }
+}
+function guardarCamposDiaConfig(){
+    if(!configuracionAdminSemana) return;
+    const dia=document.getElementById("cfgDia").value;
+    const activo=document.getElementById("cfgActivo").checked;
+    const cierreMedianoche=document.getElementById("cfgMedianoche").checked;
+    configuracionAdminSemana.horarios[dia]={
+        activo,
+        inicio:document.getElementById("cfgInicio").value || "09:00",
+        almuerzo_inicio:document.getElementById("cfgAlmuerzoInicio").value || null,
+        almuerzo_fin:document.getElementById("cfgAlmuerzoFin").value || null,
+        cierre:cierreMedianoche ? "24:00" : (document.getElementById("cfgCierre").value || "19:30")
+    };
+}
+function cargarDiaConfigEnFormulario(){
+    if(!configuracionAdminSemana) return;
+    const dia=document.getElementById("cfgDia").value;
+    const d=configuracionAdminSemana.horarios[dia] || {};
+    document.getElementById("cfgActivo").checked=!!d.activo;
+    document.getElementById("cfgInicio").value=d.inicio && d.inicio!=="24:00" ? d.inicio : "09:00";
+    document.getElementById("cfgAlmuerzoInicio").value=d.almuerzo_inicio || "";
+    document.getElementById("cfgAlmuerzoFin").value=d.almuerzo_fin || "";
+    document.getElementById("cfgMedianoche").checked=d.cierre==="24:00";
+    document.getElementById("cfgCierre").value=d.cierre==="24:00" ? "23:59" : (d.cierre || "19:30");
+    document.getElementById("cfgCierre").disabled=d.cierre==="24:00";
+}
+async function guardarConfiguracionAgenda(){
+    if(!configuracionAdminSemana) await cargarConfiguracionSemanaAdmin();
+    if(!configuracionAdminSemana) return alert("No se pudo cargar la semana.");
+    guardarCamposDiaConfig();
+    const estado=document.getElementById("cfgEstado");
+    estado.textContent="Guardando...";
+    const semana=domingoDeFecha(fechaActual);
+    const {data,error}=await supabaseClient.rpc("guardar_configuracion_semana",{
+        p_semana_inicio:semana,
+        p_intervalo_minutos:Number(document.getElementById("cfgIntervalo").value),
+        p_duracion_minutos:Number(document.getElementById("cfgDuracion").value),
+        p_horarios:configuracionAdminSemana.horarios
+    });
+    if(error){
+        console.error("Error guardando jornada:",error);
+        estado.textContent="❌ No se guardó: "+(error.message||"Error de Supabase");
+        return;
+    }
+    configuracionAdminSemana=data;
+    semanaConfigAdminCargada=semana;
+    estado.textContent="✅ Horarios guardados y sincronizados.";
+    await mostrarHorarios();
+}
+document.addEventListener("DOMContentLoaded",function(){
+    const sel=document.getElementById("cfgDia");
+    if(sel) sel.addEventListener("change",function(){
+        cargarDiaConfigEnFormulario();
+    });
+    ["cfgActivo","cfgInicio","cfgAlmuerzoInicio","cfgAlmuerzoFin","cfgCierre","cfgMedianoche"].forEach(id=>{
+        const el=document.getElementById(id);
+        if(el) el.addEventListener("change",guardarCamposDiaConfig);
+    });
+    const mid=document.getElementById("cfgMedianoche");
+    if(mid) mid.addEventListener("change",function(){
+        document.getElementById("cfgCierre").disabled=this.checked;
+    });
+});
+
+const mostrarHorariosSinConfig = mostrarHorarios;
+mostrarHorarios = async function(){
+    if(fechaActual) await cargarConfiguracionSemanaAdmin();
+    return await mostrarHorariosSinConfig();
+};
 </script>
 
 
