@@ -3,17 +3,55 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="agenda-version" content="JM-V3.2-2026-11-29">
 
-<title>Agenda Barbería</title>
+<title>Agenda Barbería JM</title>
 
 <style>
 
+html{
+    min-height:100%;
+    background:#111;
+}
+
 body{
     font-family:Arial,sans-serif;
-    background:#111;
+    background:transparent;
     color:white;
     margin:0;
     padding:20px;
+    min-height:100vh;
+    position:relative;
+    isolation:isolate;
+}
+
+/* Fondo fijo: el contenido de la agenda se desplaza por encima. */
+#fondoAgendaFijo{
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    overflow:hidden;
+    pointer-events:none;
+    background-color:#111;
+}
+
+#fondoAgendaFijo img{
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:auto;
+    height:auto;
+    max-width:100vw;
+    max-height:100vh;
+    object-fit:contain;
+}
+
+#fondoAgendaFijo::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,.38);
 }
 
 .container{
@@ -195,11 +233,18 @@ button{
     cursor:pointer;
 }
 
+
+/* El fondo se administra con #fondoAgendaFijo, fijo e independiente del scroll. */
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
 <body>
+
+<div id="fondoAgendaFijo" aria-hidden="true">
+    <img id="imagenFondoAgenda" alt="" style="display:none">
+</div>
 
 <div class="container">
 
@@ -364,6 +409,7 @@ const canalAgenda = supabaseClient
 
             await cargarCitasFijasPublicas();
             await cargarCancelacionesFijas();
+            await cargarPersonalizacionAgenda();
             await mostrarHorarios();
             actualizarEstadoAgenda();
         }
@@ -512,13 +558,37 @@ async function cargarCitasFijasPublicas(){
     }
 }
 
-function existeCitaFija(dia, hora){
+function normalizarDiaFijo(valor){
+    return String(valor||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+}
 
+function existeCitaFija(dia, hora){
     return citasFijasSupabase.some(fija =>
-        fija.dia_semana === dia &&
+        normalizarDiaFijo(fija.dia_semana) === normalizarDiaFijo(dia) &&
         String(fija.hora).substring(0,5) === hora &&
         fija.activa === true
     );
+}
+function hayCruceAgenda(inicioA,duracionA,inicioB,duracionB){
+    return inicioA < inicioB + duracionB && inicioA + duracionA > inicioB;
+}
+function obtenerFijaQueSeCruza(dia,hora,duracion){
+    const inicio=minutosHora(hora);
+    const duracionFija=Number(configuracionSemanaActual?.duracion_minutos || 30);
+    return (citasFijasSupabase || []).some(fija=>{
+        if(normalizarDiaFijo(fija.dia_semana)!==normalizarDiaFijo(dia) || fija.activa!==true) return false;
+        const horaFija=String(fija.hora).substring(0,5);
+        if(estaFijaCancelada(fechaActual,horaFija)) return false;
+        return hayCruceAgenda(inicio,duracion,minutosHora(horaFija),duracionFija);
+    });
+}
+function obtenerCitaQueSeCruza(citas,hora,duracion){
+    const inicio=minutosHora(hora);
+    return (citas || []).find(c=>hayCruceAgenda(
+        inicio,duracion,
+        minutosHora(String(c.hora).substring(0,5)),
+        Number(c.duracion_minutos || 30)
+    )) || null;
 }
 
 
@@ -711,18 +781,12 @@ async function obtenerCitas(){
 
         const resultado =
             await supabaseClient.rpc(
-                "obtener_disponibilidad"
+                "obtener_disponibilidad_v3"
             );
 
         if(resultado.error){
-
-            console.error(
-                "Error obteniendo citas desde Supabase:",
-                resultado.error
-            );
-
-            return {};
-
+            console.error("Error obteniendo citas desde Supabase:",resultado.error);
+            throw resultado.error;
         }
 
         const citas =
@@ -745,9 +809,8 @@ async function obtenerCitas(){
                 }
 
                 citas[fecha].push({
-
-                    hora: hora
-
+                    hora: hora,
+                    duracion_minutos: Number(cita.duracion_minutos || 30)
                 });
 
             }
@@ -761,14 +824,8 @@ async function obtenerCitas(){
         return citas;
 
     }catch(error){
-
-        console.error(
-            "Error consultando Supabase:",
-            error
-        );
-
-        return {};
-
+        console.error("Error consultando Supabase:",error);
+        throw error;
     }
 
 }
@@ -967,8 +1024,26 @@ async function mostrarHorarios(){
     }
 
 
-    const citas =
-       await obtenerCitas();
+    try{
+        await cargarConfiguracionSemanaDesdeSupabase(fechaConsulta);
+    }catch(error){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ Agenda temporalmente no disponible</h2><p>No se pudo consultar la configuración de horarios. Intenta nuevamente.</p></div>`;
+        return;
+    }
+    if(fechaConsulta !== fechaActual) return;
+    const configDiaVisible = obtenerConfiguracionDia(nombreDiaActualAgenda(dia.nombre));
+    if(!configDiaVisible || !configDiaVisible.activo){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>🔒 Día deshabilitado</h2><p>La barbería no recibe reservas para este día.</p></div>`;
+        return;
+    }
+
+    let citas;
+    try{
+        citas=await obtenerCitas();
+    }catch(error){
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ No podemos verificar los espacios</h2><p>La agenda no mostrará horarios disponibles hasta recuperar la conexión. Intenta actualizar.</p></div>`;
+        return;
+    }
 
     // Una consulta lenta de la fecha previa no debe sobrescribir
     // el horario del día que el usuario acaba de seleccionar.
@@ -978,7 +1053,34 @@ async function mostrarHorarios(){
         citas[fechaActual] || [];
 
 
-    obtenerSlotsConfigurados(dia.nombre).forEach(
+    let slotsDelDia = [];
+    try {
+        slotsDelDia = obtenerSlotsConfigurados(dia.nombre);
+    } catch (error) {
+        console.error("No se pudieron generar los horarios del día:", {
+            dia: dia.nombre,
+            fecha: fechaActual,
+            configuracion: configuracionSemanaActual,
+            error
+        });
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ No se pudieron generar los horarios</h2><p>La configuración del día no tiene el formato esperado. Avísale al administrador.</p></div>`;
+        return;
+    }
+
+    if (!slotsDelDia.length) {
+        console.warn("El día está habilitado, pero no tiene horas generadas:", {
+            dia: dia.nombre,
+            configuracion: configDiaVisible,
+            intervalo: configuracionSemanaActual?.intervalo_minutos,
+            duracion: configuracionSemanaActual?.duracion_minutos
+        });
+        contenedor.innerHTML = `<div class="mensajeCerrado" style="grid-column:1/-1;"><h2>⚠️ No hay horarios configurados</h2><p>El día está habilitado, pero sus bloques no producen horarios. Revisa los bloques desde el administrador.</p></div>`;
+        return;
+    }
+
+    console.log("Horarios que se mostrarán:", dia.nombre, slotsDelDia);
+
+    slotsDelDia.forEach(
         hora => {
 
             const div =
@@ -993,11 +1095,9 @@ async function mostrarHorarios(){
 
             const fijaBase = false;
 
-            const fijaSupabase =
-                existeCitaFija(dia.nombre, hora);
-
-            const fija =
-                Boolean(fijaBase || fijaSupabase);
+            const duracionSlot=Number(configuracionSemanaActual?.duracion_minutos || 30);
+            const fijaSupabase=obtenerFijaQueSeCruza(dia.nombre,hora,duracionSlot);
+            const fija=Boolean(fijaBase || fijaSupabase);
 
 
             const cancelada =
@@ -1007,11 +1107,7 @@ async function mostrarHorarios(){
                 );
 
 
-            const cita =
-                citasDelDia.find(
-                    c =>
-                    c.hora === hora
-                );
+            const cita=obtenerCitaQueSeCruza(citasDelDia,hora,duracionSlot);
 
 
             /*
@@ -1510,6 +1606,8 @@ async function cargarAgendaAutomatica(){
 
     await cargarCancelacionesFijas();
 
+    await cargarPersonalizacionAgenda();
+
     actualizarEstadoAgenda();
 
     actualizarTitulo();
@@ -1604,35 +1702,66 @@ function domingoDeFecha(fechaISO){
     return formatoFecha(d);
 }
 function minutosHora(h){
-    if(h==="24:00") return 1440;
-    const a=h.split(":").map(Number);
+    const hhmm=String(h ?? "").slice(0,5);
+    if(hhmm==="24:00") return 1440;
+    const a=hhmm.split(":").map(Number);
+    if(a.length!==2 || !Number.isFinite(a[0]) || !Number.isFinite(a[1])) return NaN;
     return a[0]*60+a[1];
 }
 function horaDesdeMinutos(m){
     return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 }
+function nombreDiaActualAgenda(nombre){
+    return String(nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+}
+function obtenerConfiguracionDia(nombreDia){
+    const horariosSemana=configuracionSemanaActual?.horarios;
+    if(!horariosSemana || typeof horariosSemana!=="object") return null;
+    const objetivo=nombreDiaActualAgenda(nombreDia);
+    const clave=Object.keys(horariosSemana).find(k=>nombreDiaActualAgenda(k)===objetivo);
+    return clave ? horariosSemana[clave] : null;
+}
 function obtenerSlotsConfigurados(nombreDia){
     if(!configuracionSemanaActual || !configuracionSemanaActual.horarios) return [];
-    const d=configuracionSemanaActual.horarios[nombreDia];
-    if(!d || !d.activo) return [];
-    const inicio=minutosHora(d.inicio);
-    const cierre=minutosHora(d.cierre);
-    const almI=d.almuerzo_inicio ? minutosHora(d.almuerzo_inicio) : null;
-    const almF=d.almuerzo_fin ? minutosHora(d.almuerzo_fin) : null;
+    const d=obtenerConfiguracionDia(nombreDia);
+    if(!d || d.activo!==true) return [];
     const interval=Number(configuracionSemanaActual.intervalo_minutos||30);
     const duration=Number(configuracionSemanaActual.duracion_minutos||30);
-    const tramos=[];
-    if(almI!==null && almF!==null){
-        tramos.push([inicio,almI],[almF,cierre]);
-    }else{
-        tramos.push([inicio,cierre]);
+    if(![15,20,30].includes(interval) || ![15,20,30].includes(duration)){
+        throw new Error("El intervalo o la duración guardados no son válidos.");
+    }
+    let bloques=Array.isArray(d.bloques)?d.bloques:[];
+    // Compatibilidad con configuraciones V2, además de la estructura V3 por bloques.
+    if(!bloques.length && d.inicio && d.cierre){
+        if(d.almuerzo_inicio && d.almuerzo_fin){
+            bloques=[{inicio:d.inicio,fin:d.almuerzo_inicio},{inicio:d.almuerzo_fin,fin:d.cierre}];
+        }else bloques=[{inicio:d.inicio,fin:d.cierre}];
     }
     const slots=[];
-    tramos.forEach(([a,b])=>{
-        for(let m=a;m+duration<=b;m+=interval) slots.push(horaDesdeMinutos(m));
+    bloques.forEach((b,indice)=>{
+        const inicio=minutosHora(b?.inicio), fin=minutosHora(b?.fin);
+        if(!Number.isFinite(inicio) || !Number.isFinite(fin) || fin<=inicio){
+            console.warn("Bloque horario inválido; se omite:", nombreDia, indice, b);
+            return;
+        }
+        // Cuadrícula fija del reloj: con intervalo 20, las horas terminan en :00, :20 o :40.
+        const primerSlot=Math.ceil(inicio/interval)*interval;
+        for(let m=primerSlot;m+duration<=fin;m+=interval){
+            slots.push(horaDesdeMinutos(m));
+        }
     });
+
+    // Preservar y mostrar todas las citas fijas activas guardadas en Supabase,
+    // aunque un bloque se haya editado después o la apertura no coincida con la cuadrícula.
+    (citasFijasSupabase || []).forEach(fija=>{
+        if(nombreDiaActualAgenda(fija.dia_semana)!==nombreDiaActualAgenda(nombreDia) || fija.activa!==true) return;
+        const horaFija=String(fija.hora ?? "").slice(0,5);
+        if(/^([01]\d|2[0-3]):[0-5]\d$/.test(horaFija)) slots.push(horaFija);
+    });
+
     return [...new Set(slots)].sort((a,b)=>minutosHora(a)-minutosHora(b));
 }
+
 async function cargarConfiguracionSemanaDesdeSupabase(fechaISO){
     if(!supabaseClient || !fechaISO) return null;
     const semana=domingoDeFecha(fechaISO);
@@ -1644,6 +1773,39 @@ async function cargarConfiguracionSemanaDesdeSupabase(fechaISO){
     configuracionSemanaActual=data;
     return data;
 }
+
+
+/* ============================================================
+   V3: FONDO COMPARTIDO CONFIGURADO POR EL ADMINISTRADOR
+============================================================ */
+async function cargarPersonalizacionAgenda(){
+    try{
+        const {data,error}=await supabaseClient.from("agenda_personalizacion")
+            .select("fondo_url,fondo_color").eq("id",1).maybeSingle();
+        if(error) throw error;
+
+        const capa=document.getElementById("fondoAgendaFijo");
+        const imagen=document.getElementById("imagenFondoAgenda");
+        if(!capa || !imagen) return;
+
+        capa.style.backgroundColor=data?.fondo_color||"#111111";
+
+        if(data?.fondo_url){
+            // Usar un <img> fijo conserva el GIF animado y evita ampliar fotos pequeñas.
+            // Las imágenes grandes solo se reducen para caber en la pantalla.
+            imagen.onload=()=>{imagen.style.display="block";};
+            imagen.onerror=()=>{
+                imagen.style.display="none";
+                console.warn("No se pudo cargar la imagen de fondo de la agenda.");
+            };
+            imagen.src=String(data.fondo_url);
+        }else{
+            imagen.removeAttribute("src");
+            imagen.style.display="none";
+        }
+    }catch(e){console.warn("No se pudo cargar el fondo personalizado:",e);}
+}
+
 </script>
 
 </body>
