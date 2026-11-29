@@ -591,7 +591,8 @@ const supabaseClient = window.supabase.createClient(
             type="text"
             id="nombreModal"
             placeholder="Nombre del cliente"
-            autocomplete="off"
+            autocomplete="new-password"
+            autocapitalize="words"
         >
 
         <input
@@ -599,6 +600,7 @@ const supabaseClient = window.supabase.createClient(
             id="whatsappModal"
             placeholder="WhatsApp del cliente"
             autocomplete="off"
+            inputmode="tel"
         >
 
         <div class="modalAsignarBotones">
@@ -1737,6 +1739,9 @@ function cerrarModalAsignar(){
         modal.classList.remove("activo");
         delete modal.dataset.hora;
     }
+
+    // Evita reutilizar los datos del cliente seleccionado en la siguiente cita.
+    clienteSeleccionado = null;
 }
 
 function guardarDesdeModal(){
@@ -1764,11 +1769,14 @@ function guardarDesdeModal(){
 
     const hora = modal.dataset.hora;
 
+   // Los campos visibles del formulario son la fuente de verdad.
+   // Si se eligió un cliente de la lista, sus datos ya fueron copiados al formulario
+   // al abrirlo; si el usuario los editó, se respetan los valores escritos.
    guardarCita(
     fechaActual,
     hora,
-    clienteSeleccionado ? clienteSeleccionado.nombre : nombre,
-    clienteSeleccionado ? clienteSeleccionado.whatsapp : whatsapp,
+    nombre,
+    whatsapp,
     false
 );
 
