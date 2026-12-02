@@ -366,6 +366,9 @@ button{
     <button id="btnActivarRecordatorio" type="button" onclick="activarRecordatorioCliente()" style="width:100%;background:#174d24;color:#fff;font-weight:bold;">
         🔔 ACTIVAR RECORDATORIO DE MI CITA
     </button>
+    <button id="btnEnviarWhatsAppConfirmacion" type="button" onclick="abrirWhatsAppConfirmacionCliente()" style="display:none;width:100%;margin-top:10px;background:#16813a;color:#fff;font-weight:bold;">
+        💬 ENVIAR CONFIRMACIÓN POR WHATSAPP
+    </button>
     <p id="recordatorioEstado" role="status" style="font-size:14px;color:#ddd;line-height:1.5;"></p>
 </div>
 
@@ -394,6 +397,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_dBEIQpKEg-NjxfTwSiZqPA_79H-cm0c
 // Misma clave pública VAPID que utiliza el administrador.
 const PUSH_VAPID_PUBLIC_KEY = "BIIRRTOTzU8Z8lXkykKojEjCtJVaea0W0v0EUoSxl4Mq_FjvROlH6SP4bfD0flt45q9kcZxQ-V-uKHqhULc1Ijs";
 let whatsappClienteConfirmado = "";
+let urlWhatsAppConfirmacionCliente = "";
 let recordatorioEnProceso = false;
 
 
@@ -1425,42 +1429,41 @@ async function confirmarCita(){
         "👤 Nombre: " +
         nombre;
 
-    const url =
+    urlWhatsAppConfirmacionCliente =
         "https://wa.me/" +
         BARBERIA_WHATSAPP +
         "?text=" +
         encodeURIComponent(mensaje);
 
-    /*
-    ==========================================
-    CITA CONFIRMADA
-    ==========================================
-    */
-
+    // Primero mostramos la activación del recordatorio; WhatsApp queda a elección del cliente.
     alert(
-        "✅ ¡CITA CONFIRMADA!\n\n" +
-        "📅 " + formatearFecha(fechaActual) + "\n" +
-        "⏰ " + formatearHora(horaSeleccionada) + "\n" +
+        "✅ ¡CITA CONFIRMADA!\\n\\n" +
+        "📅 " + formatearFecha(fechaActual) + "\\n" +
+        "⏰ " + formatearHora(horaSeleccionada) + "\\n" +
         "👤 " + nombre +
-        "\n\n" +
-        "Ahora se abrirá WhatsApp para enviar la confirmación."
+        "\\n\\n" +
+        "Activa el recordatorio aquí. Después puedes enviar la confirmación por WhatsApp."
     );
 
     cerrarModal();
-
     await mostrarHorarios();
 
-    /*
-    ==========================================
-    ABRIR WHATSAPP
-    ==========================================
-    */
+    const botonWhatsApp = document.getElementById("btnEnviarWhatsAppConfirmacion");
+    if (botonWhatsApp) botonWhatsApp.style.display = "block";
 
-    window.open(
-        url,
-        "_blank"
-    );
+    if (panelRecordatorio) {
+        panelRecordatorio.style.display = "block";
+        panelRecordatorio.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
 }
+function abrirWhatsAppConfirmacionCliente(){
+    if (!urlWhatsAppConfirmacionCliente) {
+        alert("Primero debes confirmar tu cita.");
+        return;
+    }
+    window.open(urlWhatsAppConfirmacionCliente, "_blank");
+}
+
 function prepararRecordatorioExistente(){
     const campo = document.getElementById("whatsappCitaExistente");
     const estadoAcceso = document.getElementById("recordatorioExistenteEstado");
