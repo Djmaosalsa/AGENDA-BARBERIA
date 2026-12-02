@@ -348,6 +348,16 @@ button{
 
 </div>
 
+<!-- Recordatorio push: solo aparece después de confirmar una cita -->
+<div id="recordatorioPanel" class="container" style="display:none;max-width:900px;margin:18px auto;padding:18px;background:#202020;border:1px solid #555;border-radius:12px;text-align:center;">
+    <h2 style="margin-top:0;">🔔 No olvides tu cita</h2>
+    <p id="recordatorioDetalle" style="line-height:1.5;color:#eee;"></p>
+    <button id="btnActivarRecordatorio" type="button" onclick="activarRecordatorioCliente()" style="width:100%;background:#174d24;color:#fff;font-weight:bold;">
+        🔔 ACTIVAR RECORDATORIO DE MI CITA
+    </button>
+    <p id="recordatorioEstado" role="status" style="font-size:14px;color:#ddd;line-height:1.5;"></p>
+</div>
+
 
 <script>
 
@@ -370,6 +380,11 @@ button{
 const BARBERIA_WHATSAPP = "573187634476";
 const SUPABASE_URL = "https://qfkjpomyuksztpvzxpyb.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_dBEIQpKEg-NjxfTwSiZqPA_79H-cm0c";
+// Misma clave pública VAPID que utiliza el administrador.
+const PUSH_VAPID_PUBLIC_KEY = "BIIRRTOTzU8Z8lXkykKojEjCtJVaea0W0v0EUoSxl4Mq_FjvROlH6SP4bfD0flt45q9kcZxQ-V-uKHqhULc1Ijs";
+let whatsappClienteConfirmado = "";
+let recordatorioEnProceso = false;
+
 
 let supabaseClient = null;
 
@@ -1365,6 +1380,23 @@ async function confirmarCita(){
         data
     );
 
+    // Ofrecer recordatorio solo después de que Supabase confirmó la reserva.
+    whatsappClienteConfirmado = whatsapp;
+    const panelRecordatorio = document.getElementById("recordatorioPanel");
+    if (panelRecordatorio) {
+        document.getElementById("recordatorioDetalle").textContent =
+            "Tu cita quedó registrada para el " + formatearFecha(fechaActual) +
+            " a las " + formatearHora(horaSeleccionada) +
+            ". Activa las notificaciones para recibir un aviso aproximadamente una hora antes.";
+        document.getElementById("recordatorioEstado").textContent =
+            "La activación es opcional. Tu cita ya está confirmada.";
+        const boton = document.getElementById("btnActivarRecordatorio");
+        boton.disabled = false;
+        boton.textContent = "🔔 ACTIVAR RECORDATORIO DE MI CITA";
+        panelRecordatorio.style.display = "block";
+        panelRecordatorio.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
     /*
     ==========================================
     PREPARAMOS WHATSAPP
@@ -1418,6 +1450,83 @@ async function confirmarCita(){
         "_blank"
     );
 }
+function base64UrlABytesCliente(base64String){
+    const padding = "=".repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+async function activarRecordatorioCliente(){
+    const boton = document.getElementById("btnActivarRecordatorio");
+    const estado = document.getElementById("recordatorioEstado");
+    if (recordatorioEnProceso) return;
+
+    if (!whatsappClienteConfirmado) {
+        estado.textContent = "No encontramos el WhatsApp de la cita. Confirma primero tu reserva.";
+        return;
+    }
+    if (!PUSH_VAPID_PUBLIC_KEY) {
+        estado.textContent = "Falta configurar la clave pública de notificaciones. Contacta a la barbería.";
+        return;
+    }
+    if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        estado.textContent = "Este navegador no admite notificaciones Push aquí. Abre la agenda desde HTTPS en un navegador compatible.";
+        return;
+    }
+
+    recordatorioEnProceso = true;
+    boton.disabled = true;
+    boton.textContent = "REGISTRANDO DISPOSITIVO...";
+    estado.textContent = "Solicitando permiso para enviarte el recordatorio…";
+
+    try {
+        let permiso = Notification.permission;
+        if (permiso === "default") permiso = await Notification.requestPermission();
+        if (permiso !== "granted") {
+            throw new Error("No concediste permiso para recibir notificaciones. Puedes habilitarlo en los ajustes del navegador.");
+        }
+
+        const registro = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+        await navigator.serviceWorker.ready;
+        let suscripcion = await registro.pushManager.getSubscription();
+
+        if (!suscripcion) {
+            suscripcion = await registro.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: base64UrlABytesCliente(PUSH_VAPID_PUBLIC_KEY)
+            });
+        }
+
+        const datos = suscripcion.toJSON();
+        if (!datos.endpoint || !datos.keys?.p256dh || !datos.keys?.auth) {
+            throw new Error("El navegador no entregó los datos completos de la suscripción.");
+        }
+
+        const { data, error } = await supabaseClient.rpc("registrar_push_cliente", {
+            p_whatsapp: whatsappClienteConfirmado,
+            p_endpoint: datos.endpoint,
+            p_p256dh: datos.keys.p256dh,
+            p_auth: datos.keys.auth,
+            p_user_agent: navigator.userAgent
+        });
+        if (error) throw error;
+        if (data !== true) {
+            throw new Error("No encontramos una cita futura asociada a ese WhatsApp. Verifica que escribiste el mismo número usado al reservar.");
+        }
+
+        estado.textContent = "✅ ¡Listo! Este dispositivo recibirá un recordatorio aproximadamente una hora antes de tu cita.";
+        boton.textContent = "✅ RECORDATORIO ACTIVADO";
+    } catch (error) {
+        console.error("Error activando recordatorio del cliente:", error);
+        estado.textContent = "No se pudo activar: " + (error.message || error);
+        boton.disabled = false;
+        boton.textContent = "🔔 INTENTAR ACTIVAR DE NUEVO";
+    } finally {
+        recordatorioEnProceso = false;
+    }
+}
+
 async function enviarWhatsApp(){
 
     const nombre =
