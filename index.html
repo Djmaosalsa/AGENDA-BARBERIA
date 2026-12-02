@@ -1395,66 +1395,50 @@ async function confirmarCita(){
         data
     );
 
-    // Ofrecer recordatorio solo después de que Supabase confirmó la reserva.
+    // La reserva ya quedó guardada en Supabase.
+    // No abrir WhatsApp automáticamente: primero mostrar el recordatorio.
     whatsappClienteConfirmado = whatsapp;
+
     const panelRecordatorio = document.getElementById("recordatorioPanel");
+    const botonWhatsApp = document.getElementById("btnEnviarWhatsAppConfirmacion");
+
+    const mensaje =
+        "Hola, quiero solicitar una cita en la barbería. 📅\\n\\n" +
+        "📅 Fecha: " + formatearFecha(fechaActual) + "\\n" +
+        "⏰ Hora: " + formatearHora(horaSeleccionada) + "\\n" +
+        "👤 Nombre: " + nombre;
+
+    urlWhatsAppConfirmacionCliente =
+        "https://wa.me/" + BARBERIA_WHATSAPP + "?text=" + encodeURIComponent(mensaje);
+
+    cerrarModal();
+    await mostrarHorarios();
+
     if (panelRecordatorio) {
         document.getElementById("recordatorioDetalle").textContent =
             "Tu cita quedó registrada para el " + formatearFecha(fechaActual) +
             " a las " + formatearHora(horaSeleccionada) +
             ". Activa las notificaciones para recibir un aviso aproximadamente una hora antes.";
         document.getElementById("recordatorioEstado").textContent =
-            "La activación es opcional. Tu cita ya está confirmada.";
-        const boton = document.getElementById("btnActivarRecordatorio");
-        boton.disabled = false;
-        boton.textContent = "🔔 ACTIVAR RECORDATORIO DE MI CITA";
+            "Tu cita ya está confirmada. Activa el recordatorio o, si lo deseas, envía después la confirmación por WhatsApp.";
+        const botonRecordatorio = document.getElementById("btnActivarRecordatorio");
+        botonRecordatorio.disabled = false;
+        botonRecordatorio.textContent = "🔔 ACTIVAR RECORDATORIO DE MI CITA";
         panelRecordatorio.style.display = "block";
         panelRecordatorio.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    /*
-    ==========================================
-    PREPARAMOS WHATSAPP
-    ==========================================
-    */
+    if (botonWhatsApp) {
+        botonWhatsApp.style.display = "block";
+    }
 
-    const mensaje =
-        "Hola, quiero solicitar una cita en la barbería. 📅\n\n" +
-        "📅 Fecha: " +
-        formatearFecha(fechaActual) +
-        "\n" +
-        "⏰ Hora: " +
-        formatearHora(horaSeleccionada) +
-        "\n" +
-        "👤 Nombre: " +
-        nombre;
-
-    urlWhatsAppConfirmacionCliente =
-        "https://wa.me/" +
-        BARBERIA_WHATSAPP +
-        "?text=" +
-        encodeURIComponent(mensaje);
-
-    // Primero mostramos la activación del recordatorio; WhatsApp queda a elección del cliente.
     alert(
         "✅ ¡CITA CONFIRMADA!\\n\\n" +
         "📅 " + formatearFecha(fechaActual) + "\\n" +
         "⏰ " + formatearHora(horaSeleccionada) + "\\n" +
-        "👤 " + nombre +
-        "\\n\\n" +
-        "Activa el recordatorio aquí. Después puedes enviar la confirmación por WhatsApp."
+        "👤 " + nombre + "\\n\\n" +
+        "Tu cita ya está guardada. Puedes activar el recordatorio en esta página. WhatsApp es opcional."
     );
-
-    cerrarModal();
-    await mostrarHorarios();
-
-    const botonWhatsApp = document.getElementById("btnEnviarWhatsAppConfirmacion");
-    if (botonWhatsApp) botonWhatsApp.style.display = "block";
-
-    if (panelRecordatorio) {
-        panelRecordatorio.style.display = "block";
-        panelRecordatorio.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
 }
 function abrirWhatsAppConfirmacionCliente(){
     if (!urlWhatsAppConfirmacionCliente) {
