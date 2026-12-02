@@ -348,6 +348,17 @@ button{
 
 </div>
 
+<!-- Acceso para clientes que reservaron antes de activar los recordatorios -->
+<div id="recordatorioExistenteAcceso" class="container" style="max-width:900px;margin:18px auto;padding:18px;background:#202020;border:1px solid #555;border-radius:12px;text-align:center;">
+    <h2 style="margin-top:0;">🔔 ¿YA TIENES UNA CITA RESERVADA?</h2>
+    <p style="line-height:1.5;color:#eee;">Si reservaste antes de esta actualización, no necesitas volver a reservar. Escribe el mismo WhatsApp que usaste al solicitar tu cita y podrás activar el recordatorio en este dispositivo.</p>
+    <input id="whatsappCitaExistente" type="tel" inputmode="tel" autocomplete="tel" placeholder="WhatsApp usado al reservar" style="width:100%;max-width:520px;padding:12px;border-radius:8px;border:0;box-sizing:border-box;">
+    <button type="button" onclick="prepararRecordatorioExistente()" style="width:100%;max-width:520px;margin-top:8px;background:#174d24;color:#fff;font-weight:bold;">
+        CONTINUAR PARA ACTIVAR MI RECORDATORIO
+    </button>
+    <p id="recordatorioExistenteEstado" role="status" style="font-size:14px;color:#ddd;line-height:1.5;"></p>
+</div>
+
 <!-- Recordatorio push: solo aparece después de confirmar una cita -->
 <div id="recordatorioPanel" class="container" style="display:none;max-width:900px;margin:18px auto;padding:18px;background:#202020;border:1px solid #555;border-radius:12px;text-align:center;">
     <h2 style="margin-top:0;">🔔 No olvides tu cita</h2>
@@ -1450,6 +1461,31 @@ async function confirmarCita(){
         "_blank"
     );
 }
+function prepararRecordatorioExistente(){
+    const campo = document.getElementById("whatsappCitaExistente");
+    const estadoAcceso = document.getElementById("recordatorioExistenteEstado");
+    const whatsapp = (campo?.value || "").trim();
+
+    if (!whatsapp) {
+        estadoAcceso.textContent = "Escribe el mismo número de WhatsApp que utilizaste al reservar.";
+        campo?.focus();
+        return;
+    }
+
+    whatsappClienteConfirmado = whatsapp;
+    const panel = document.getElementById("recordatorioPanel");
+    document.getElementById("recordatorioDetalle").textContent =
+        "Ahora activa las notificaciones. Verificaremos que exista una cita futura asociada al WhatsApp que escribiste. No se creará una nueva reserva.";
+    document.getElementById("recordatorioEstado").textContent =
+        "Pulsa el botón para permitir las notificaciones en este dispositivo.";
+    const boton = document.getElementById("btnActivarRecordatorio");
+    boton.disabled = false;
+    boton.textContent = "🔔 ACTIVAR RECORDATORIO DE MI CITA";
+    panel.style.display = "block";
+    estadoAcceso.textContent = "Número ingresado. Continúa con la activación; el sistema comprobará tu cita.";
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 function base64UrlABytesCliente(base64String){
     const padding = "=".repeat((4 - base64String.length % 4) % 4);
     const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
